@@ -40,11 +40,8 @@
     //
     // PRESERVE8
 
-.text
-.p2align 2
-
 .include "ihevc_neon_macros.s"
-
+.text
 
 
 ///*****************************************************************************
@@ -87,7 +84,7 @@
 //*****************************************************************************/
     .global ihevcd_fmt_conv_420sp_to_rgba8888_av8
 .type ihevcd_fmt_conv_420sp_to_rgba8888_av8, function
-ihevcd_fmt_conv_420sp_to_rgba8888_av8:
+ENTRY ihevcd_fmt_conv_420sp_to_rgba8888_av8
 
     //// push the registers on the stack
     // STMFD sp!,{x4-x12,x14}
@@ -519,6 +516,7 @@ LABEL_YUV420SP_TO_RGB8888_WIDTH_LOOP_SKIP:
     ldp         d8,d15,[sp],#16             // Loading d15 using { ldr d15,[sp]; add sp,sp,#8 } is giving bus error.
                                             // d8 is used as dummy register and loaded along with d15 using ldp. d8 is not used in the function.
     ldp         d12,d14,[sp],#16
+    EXIT_FUNC
     ret
 
 
