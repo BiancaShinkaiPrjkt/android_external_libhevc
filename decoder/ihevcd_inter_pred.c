@@ -70,6 +70,25 @@
 #include "ihevc_inter_pred.h"
 #include "ihevcd_profile.h"
 
+static WORD8 gai1_luma_filter[4][NTAPS_LUMA] =
+{
+    { 0, 0, 0, 64, 0, 0, 0, 0 },
+    { -1, 4, -10, 58, 17, -5, 1, 0 },
+    { -1, 4, -11, 40, 40, -11, 4, -1 },
+    { 0, 1, -5, 17, 58, -10, 4, -1 } };
+
+/* The filter uses only the first four elements in each array */
+static WORD8 gai1_chroma_filter[8][NTAPS_LUMA] =
+{
+    { 0, 64, 0, 0, 0, 0, 0, 0 },
+    { -2, 58, 10, -2, 0, 0, 0, 0 },
+    { -4, 54, 16, -2, 0, 0, 0, 0 },
+    { -6, 46, 28, -4, 0, 0, 0, 0 },
+    { -4, 36, 36, -4, 0, 0, 0, 0 },
+    { -4, 28, 46, -6, 0, 0, 0, 0 },
+    { -2, 16, 54, -4, 0, 0, 0, 0 },
+    { -2, 10, 58, -2, 0, 0, 0, 0 } };
+
 /**
 *******************************************************************************
 *
@@ -144,10 +163,6 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
     WORD32 next_ctb_idx;
     WORD8(*coeff)[8];
     WORD32  chroma_yuv420sp_vu;
-    WORD32 num_comp;
-    WORD32 h_samp_factor, v_samp_factor;
-    WORD32 chroma_pixel_strd = 2;
-    WORD32 is_yuv420, is_yuv422, is_yuv444;
 
     PROFILE_DISABLE_INTER_PRED();
     ps_codec = ps_proc->ps_codec;
@@ -196,13 +211,6 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
     chroma_offset_l1_cb = 0;
     chroma_offset_l1_cr = 0;
 
-    num_comp = ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_MONOCHROME ? 1 : 2;
-    is_yuv420 = (CHROMA_FMT_IDC_YUV420 == ps_sps->i1_chroma_format_idc) ? 1 : 0;
-    is_yuv422 = (CHROMA_FMT_IDC_YUV422 == ps_sps->i1_chroma_format_idc) ? 1 : 0;
-    is_yuv444 = (CHROMA_FMT_IDC_YUV444 == ps_sps->i1_chroma_format_idc) ? 1 : 0;
-    h_samp_factor = is_yuv444 ? 1 : 2;
-    v_samp_factor = is_yuv420 ? 2 : 1;
-
     for(pu_indx = 0; pu_indx < i4_pu_cnt; pu_indx++, ps_pu++)
     {
         /* If the PU is intra then proceed to the next */
@@ -225,20 +233,15 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
             ps_pic_buf_l0 = (pic_buf_t *)((ps_slice_hdr->as_ref_pic_list0[ps_pu->mv.i1_l0_ref_idx].pv_pic_buf));
 
             ref_pic_luma_l0 = ps_pic_buf_l0->pu1_luma;
+            ref_pic_chroma_l0 = ps_pic_buf_l0->pu1_chroma;
 
             luma_weight_l0 = ps_slice_hdr->s_wt_ofst.i2_luma_weight_l0[ps_pu->mv.i1_l0_ref_idx];
+            chroma_weight_l0_cb = ps_slice_hdr->s_wt_ofst.i2_chroma_weight_l0_cb[ps_pu->mv.i1_l0_ref_idx];
+            chroma_weight_l0_cr = ps_slice_hdr->s_wt_ofst.i2_chroma_weight_l0_cr[ps_pu->mv.i1_l0_ref_idx];
 
             luma_offset_l0 = ps_slice_hdr->s_wt_ofst.i2_luma_offset_l0[ps_pu->mv.i1_l0_ref_idx];
-
-            if(CHROMA_FMT_IDC_MONOCHROME != ps_sps->i1_chroma_format_idc)
-            {
-                ref_pic_chroma_l0 = ps_pic_buf_l0->pu1_chroma;
-                chroma_weight_l0_cb = ps_slice_hdr->s_wt_ofst.i2_chroma_weight_l0_cb[ps_pu->mv.i1_l0_ref_idx];
-                chroma_weight_l0_cr = ps_slice_hdr->s_wt_ofst.i2_chroma_weight_l0_cr[ps_pu->mv.i1_l0_ref_idx];
-
-                chroma_offset_l0_cb = ps_slice_hdr->s_wt_ofst.i2_chroma_offset_l0_cb[ps_pu->mv.i1_l0_ref_idx];
-                chroma_offset_l0_cr = ps_slice_hdr->s_wt_ofst.i2_chroma_offset_l0_cr[ps_pu->mv.i1_l0_ref_idx];
-            }
+            chroma_offset_l0_cb = ps_slice_hdr->s_wt_ofst.i2_chroma_offset_l0_cb[ps_pu->mv.i1_l0_ref_idx];
+            chroma_offset_l0_cr = ps_slice_hdr->s_wt_ofst.i2_chroma_offset_l0_cr[ps_pu->mv.i1_l0_ref_idx];
         }
 
         if(ps_pu->b2_pred_mode != PRED_L0)
@@ -246,24 +249,19 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
             pic_buf_t *ps_pic_buf_l1;
             ps_pic_buf_l1 = (pic_buf_t *)((ps_slice_hdr->as_ref_pic_list1[ps_pu->mv.i1_l1_ref_idx].pv_pic_buf));
             ref_pic_luma_l1 = ps_pic_buf_l1->pu1_luma;
+            ref_pic_chroma_l1 = ps_pic_buf_l1->pu1_chroma;
 
             luma_weight_l1 = ps_slice_hdr->s_wt_ofst.i2_luma_weight_l1[ps_pu->mv.i1_l1_ref_idx];
+            chroma_weight_l1_cb = ps_slice_hdr->s_wt_ofst.i2_chroma_weight_l1_cb[ps_pu->mv.i1_l1_ref_idx];
+            chroma_weight_l1_cr = ps_slice_hdr->s_wt_ofst.i2_chroma_weight_l1_cr[ps_pu->mv.i1_l1_ref_idx];
 
             luma_offset_l1 = ps_slice_hdr->s_wt_ofst.i2_luma_offset_l1[ps_pu->mv.i1_l1_ref_idx];
-
-            if(CHROMA_FMT_IDC_MONOCHROME != ps_sps->i1_chroma_format_idc)
-            {
-                ref_pic_chroma_l1 = ps_pic_buf_l1->pu1_chroma;
-                chroma_weight_l1_cb = ps_slice_hdr->s_wt_ofst.i2_chroma_weight_l1_cb[ps_pu->mv.i1_l1_ref_idx];
-                chroma_weight_l1_cr = ps_slice_hdr->s_wt_ofst.i2_chroma_weight_l1_cr[ps_pu->mv.i1_l1_ref_idx];
-
-                chroma_offset_l1_cb = ps_slice_hdr->s_wt_ofst.i2_chroma_offset_l1_cb[ps_pu->mv.i1_l1_ref_idx];
-                chroma_offset_l1_cr = ps_slice_hdr->s_wt_ofst.i2_chroma_offset_l1_cr[ps_pu->mv.i1_l1_ref_idx];
-            }
+            chroma_offset_l1_cb = ps_slice_hdr->s_wt_ofst.i2_chroma_offset_l1_cb[ps_pu->mv.i1_l1_ref_idx];
+            chroma_offset_l1_cr = ps_slice_hdr->s_wt_ofst.i2_chroma_offset_l1_cr[ps_pu->mv.i1_l1_ref_idx];
         }
 
         /*luma and chroma components*/
-        for(clr_indx = 0; clr_indx < num_comp; clr_indx++)
+        for(clr_indx = 0; clr_indx < 2; clr_indx++)
         {
             PROFILE_DISABLE_INTER_PRED_LUMA(clr_indx);
             PROFILE_DISABLE_INTER_PRED_CHROMA(clr_indx);
@@ -310,7 +308,7 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
                 pu1_dst = pu1_dst_luma + pu_y * ref_strd + pu_x;
 
                 ntaps = NTAPS_LUMA;
-                coeff = gai1_ihevc_luma_filter;
+                coeff = gai1_luma_filter;
             }
 
             else
@@ -321,14 +319,15 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
                 if(ps_pu->b2_pred_mode != PRED_L1)
                 {
                     mv = CLIP3(ps_pu->mv.s_l0_mv.i2_mvx, (-((MAX_CTB_SIZE + pu_x + 7) << 2)), ((ps_sps->i2_pic_width_in_luma_samples - pu_x + 7) << 2));
-                    ai2_xint[0] = (pu_x *  chroma_pixel_strd / h_samp_factor) + (mv >> (2 + h_samp_factor - 1)) * chroma_pixel_strd;
-                    ai2_xfrac[0] = mv & (is_yuv444 ? 3 : 7);
+                    ai2_xint[0] = (pu_x / 2 + (mv >> 3)) << 1;
+                    ai2_xfrac[0] = mv & 7;
 
                     mv = CLIP3(ps_pu->mv.s_l0_mv.i2_mvy, (-((MAX_CTB_SIZE + pu_y + 7) << 2)), ((ps_sps->i2_pic_height_in_luma_samples - pu_y + 7) << 2));
-                    ai2_yint[0] = ((pu_y / v_samp_factor) + (mv >> (2 + v_samp_factor - 1)));
-                    ai2_yfrac[0] = mv & (is_yuv420 ? 7 : 3);
+                    ai2_yint[0] = pu_y / 2 + (mv >> 3);
+                    ai2_yfrac[0] = mv & 7;
 
-                    ref_pic_l0 = ref_pic_chroma_l0 + ai2_yint[0] * (ref_strd * chroma_pixel_strd / h_samp_factor) + ai2_xint[0];
+                    ref_pic_l0 = ref_pic_chroma_l0 + ai2_yint[0] * ref_strd
+                                    + ai2_xint[0];
 
                     ai2_xfrac[0] &= ps_codec->i4_mv_frac_mask;
                     ai2_yfrac[0] &= ps_codec->i4_mv_frac_mask;
@@ -338,25 +337,24 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
                 if(ps_pu->b2_pred_mode != PRED_L0)
                 {
                     mv = CLIP3(ps_pu->mv.s_l1_mv.i2_mvx, (-((MAX_CTB_SIZE + pu_x + 7) << 2)), ((ps_sps->i2_pic_width_in_luma_samples - pu_x + 7) << 2));
-                    ai2_xint[1] = (pu_x *  chroma_pixel_strd / h_samp_factor) + (mv >> (2 + h_samp_factor - 1)) * chroma_pixel_strd;
-                    ai2_xfrac[1] = mv & (is_yuv444 ? 3 : 7);
+                    ai2_xint[1] = (pu_x / 2 + (mv >> 3)) << 1;
+                    ai2_xfrac[1] = mv & 7;
 
                     mv = CLIP3(ps_pu->mv.s_l1_mv.i2_mvy, (-((MAX_CTB_SIZE + pu_y + 7) << 2)), ((ps_sps->i2_pic_height_in_luma_samples - pu_y + 7) << 2));
-                    ai2_yint[1] = ((pu_y / v_samp_factor) + (mv >> (2 + v_samp_factor - 1)));
-                    ai2_yfrac[1] = mv & (is_yuv420 ? 7 : 3);
+                    ai2_yint[1] = pu_y / 2 + (mv >> 3);
+                    ai2_yfrac[1] = mv & 7;
 
-                    ref_pic_l1 = ref_pic_chroma_l1 + ai2_yint[1] * (ref_strd * chroma_pixel_strd / h_samp_factor) + ai2_xint[1];
-
+                    ref_pic_l1 = ref_pic_chroma_l1 + ai2_yint[1] * ref_strd
+                                    + ai2_xint[1];
                     ai2_xfrac[1] &= ps_codec->i4_mv_frac_mask;
                     ai2_yfrac[1] &= ps_codec->i4_mv_frac_mask;
 
                 }
 
-                pu1_dst = pu1_dst_chroma + (pu_y / v_samp_factor) * (ref_strd * chroma_pixel_strd / h_samp_factor) +
-                                (pu_x * chroma_pixel_strd / h_samp_factor);
+                pu1_dst = pu1_dst_chroma + pu_y * ref_strd / 2 + pu_x;
 
                 ntaps = NTAPS_CHROMA;
-                coeff = gai1_ihevc_chroma_filter;
+                coeff = gai1_chroma_filter;
             }
 
             if(ps_pu->b2_pred_mode != PRED_L1)
@@ -398,10 +396,6 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
             if(func_ptr1 != NULL)
             {
                 func_src_strd = ref_strd;
-                if (clr_indx != 0)
-                {
-                    func_src_strd *= (chroma_pixel_strd / h_samp_factor);
-                }
                 func_src = (ai2_xfrac[0] && ai2_yfrac[0]) ?
                                 ref_pic_l0 - (ntaps / 2 - 1) * func_src_strd :
                                 ref_pic_l0;
@@ -415,14 +409,10 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
                 func_dst_strd = (weighted_pred || bi_pred
                                 || (ai2_xfrac[0] && ai2_yfrac[0])) ?
                                 pu_wd : ref_strd;
-                if (clr_indx != 0)
-                {
-                    func_dst_strd *= (chroma_pixel_strd / h_samp_factor);
-                }
-                func_coeff = ai2_xfrac[0] ? coeff[ai2_xfrac[0] << (is_yuv444 ? clr_indx : 0)]
-                                : coeff[ai2_yfrac[0] << (is_yuv420 ? 0 : clr_indx)];
-                func_wd = pu_wd >> (is_yuv444 ? 0 : clr_indx);
-                func_ht = pu_ht >> (is_yuv420 ? clr_indx : 0);
+                func_coeff = ai2_xfrac[0] ?
+                                coeff[ai2_xfrac[0]] : coeff[ai2_yfrac[0]];
+                func_wd = pu_wd >> clr_indx;
+                func_ht = pu_ht >> clr_indx;
                 func_ht += (ai2_xfrac[0] && ai2_yfrac[0]) ? ntaps - 1 : 0;
                 func_ptr1(func_src, func_dst, func_src_strd, func_dst_strd,
                           func_coeff, func_ht, func_wd);
@@ -432,23 +422,15 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
             if(func_ptr2 != NULL)
             {
                 func_src_strd = pu_wd;
-                if (clr_indx != 0)
-                {
-                    func_src_strd *= (chroma_pixel_strd / h_samp_factor);
-                }
                 func_src = pi2_tmp1 + (ntaps / 2 - 1) * func_src_strd;
                 func_dst = (weighted_pred || bi_pred) ?
                                 (void *)pi2_tmp1 : (void *)pu1_dst;
 
                 func_dst_strd = (weighted_pred || bi_pred) ?
                                 pu_wd : ref_strd;
-                if (clr_indx != 0)
-                {
-                    func_dst_strd *= (chroma_pixel_strd / h_samp_factor);
-                }
-                func_coeff = coeff[ai2_yfrac[0] << (is_yuv420 ? 0 : clr_indx)];
-                func_wd = pu_wd >> (is_yuv444 ? 0 : clr_indx);
-                func_ht = pu_ht >> (is_yuv420 ? clr_indx : 0);
+                func_coeff = coeff[ai2_yfrac[0]];
+                func_wd = pu_wd >> clr_indx;
+                func_ht = pu_ht >> clr_indx;
                 func_ptr2(func_src, func_dst, func_src_strd, func_dst_strd,
                           func_coeff, func_ht, func_wd);
             }
@@ -456,10 +438,6 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
             if(func_ptr3 != NULL)
             {
                 func_src_strd = ref_strd;
-                if (clr_indx != 0)
-                {
-                    func_src_strd *= (chroma_pixel_strd / h_samp_factor);
-                }
                 func_src = (ai2_xfrac[1] && ai2_yfrac[1]) ?
                                 ref_pic_l1 - (ntaps / 2 - 1) * func_src_strd :
                                 ref_pic_l1;
@@ -473,42 +451,28 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
                 func_dst_strd = (weighted_pred || bi_pred
                                 || (ai2_xfrac[1] && ai2_yfrac[1])) ?
                                 pu_wd : ref_strd;
-                if (clr_indx != 0)
-                {
-                    func_dst_strd *= (chroma_pixel_strd / h_samp_factor);
-                }
-                func_coeff = ai2_xfrac[1] ? coeff[ai2_xfrac[1] << (is_yuv444 ? clr_indx : 0)]
-                                : coeff[ai2_yfrac[1] << (is_yuv420 ? 0 : clr_indx)];
-                func_wd = pu_wd >> (is_yuv444 ? 0 : clr_indx);
-                func_ht = pu_ht >> (is_yuv420 ? clr_indx : 0);
-
+                func_coeff = ai2_xfrac[1] ?
+                                coeff[ai2_xfrac[1]] : coeff[ai2_yfrac[1]];
+                func_wd = pu_wd >> clr_indx;
+                func_ht = pu_ht >> clr_indx;
                 func_ht += (ai2_xfrac[1] && ai2_yfrac[1]) ? ntaps - 1 : 0;
                 func_ptr3(func_src, func_dst, func_src_strd, func_dst_strd,
                           func_coeff, func_ht, func_wd);
-
 
             }
 
             if(func_ptr4 != NULL)
             {
                 func_src_strd = pu_wd;
-                if (clr_indx != 0)
-                {
-                    func_src_strd *= (chroma_pixel_strd / h_samp_factor);
-                }
                 func_src = pi2_tmp2 + (ntaps / 2 - 1) * func_src_strd;
 
                 func_dst = (weighted_pred || bi_pred) ?
                                 (void *)pi2_tmp2 : (void *)pu1_dst;
                 func_dst_strd = (weighted_pred || bi_pred) ?
                                 pu_wd : ref_strd;
-                if (clr_indx != 0)
-                {
-                    func_dst_strd *= (chroma_pixel_strd / h_samp_factor);
-                }
-                func_coeff = coeff[ai2_yfrac[1] << (is_yuv420 ? 0 : clr_indx)];
-                func_wd = pu_wd >> (is_yuv444 ? 0 : clr_indx);
-                func_ht = pu_ht >> (is_yuv420 ? clr_indx : 0);
+                func_coeff = coeff[ai2_yfrac[1]];
+                func_wd = pu_wd >> clr_indx;
+                func_ht = pu_ht >> clr_indx;
                 func_ptr4(func_src, func_dst, func_src_strd, func_dst_strd,
                           func_coeff, func_ht, func_wd);
 
@@ -554,17 +518,15 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
                 {
                     shift = ps_slice_hdr->s_wt_ofst.i1_chroma_log2_weight_denom
                                     + SHIFT_14_MINUS_BIT_DEPTH + 1;
-                    func_src_strd = pu_wd * (chroma_pixel_strd / h_samp_factor);
-                    func_dst_strd = ref_strd * (chroma_pixel_strd / h_samp_factor);
 
                     if(chroma_yuv420sp_vu)
                     {
                         ps_codec->s_func_selector.ihevc_weighted_pred_chroma_bi_fptr(pi2_tmp1,
                                                                                      pi2_tmp2,
                                                                                      pu1_dst,
-                                                                                     func_src_strd,
-                                                                                     func_src_strd,
-                                                                                     func_dst_strd,
+                                                                                     pu_wd,
+                                                                                     pu_wd,
+                                                                                     ref_strd,
                                                                                      chroma_weight_l0_cr,
                                                                                      chroma_weight_l0_cb,
                                                                                      chroma_offset_l0_cr,
@@ -576,17 +538,17 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
                                                                                      shift,
                                                                                      lvl_shift1,
                                                                                      lvl_shift2,
-                                                                                     pu_ht >> (is_yuv420 ? clr_indx : 0),
-                                                                                     pu_wd >> (is_yuv444 ? 0 : clr_indx));
+                                                                                     pu_ht >> 1,
+                                                                                     pu_wd >> 1);
                     }
                     else
                     {
                         ps_codec->s_func_selector.ihevc_weighted_pred_chroma_bi_fptr(pi2_tmp1,
                                                                                      pi2_tmp2,
                                                                                      pu1_dst,
-                                                                                     func_src_strd,
-                                                                                     func_src_strd,
-                                                                                     func_dst_strd,
+                                                                                     pu_wd,
+                                                                                     pu_wd,
+                                                                                     ref_strd,
                                                                                      chroma_weight_l0_cb,
                                                                                      chroma_weight_l0_cr,
                                                                                      chroma_offset_l0_cb,
@@ -598,8 +560,8 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
                                                                                      shift,
                                                                                      lvl_shift1,
                                                                                      lvl_shift2,
-                                                                                     pu_ht >> (is_yuv420 ? clr_indx : 0),
-                                                                                     pu_wd >> (is_yuv444 ? 0 : clr_indx));
+                                                                                     pu_ht >> 1,
+                                                                                     pu_wd >> 1);
                     }
                 }
             }
@@ -638,38 +600,36 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
                 {
                     shift = ps_slice_hdr->s_wt_ofst.i1_chroma_log2_weight_denom
                                     + SHIFT_14_MINUS_BIT_DEPTH;
-                    func_src_strd = pu_wd * (chroma_pixel_strd / h_samp_factor);
-                    func_dst_strd = ref_strd * (chroma_pixel_strd / h_samp_factor);
 
                     if(chroma_yuv420sp_vu)
                     {
                         ps_codec->s_func_selector.ihevc_weighted_pred_chroma_uni_fptr(ps_pu->b2_pred_mode == PRED_L0 ? pi2_tmp1 : pi2_tmp2,
                                                                                       pu1_dst,
-                                                                                      func_src_strd,
-                                                                                      func_dst_strd,
+                                                                                      pu_wd,
+                                                                                      ref_strd,
                                                                                       ps_pu->b2_pred_mode == PRED_L0 ? chroma_weight_l0_cr : chroma_weight_l1_cr,
                                                                                       ps_pu->b2_pred_mode == PRED_L0 ? chroma_weight_l0_cb : chroma_weight_l1_cb,
                                                                                       ps_pu->b2_pred_mode == PRED_L0 ? chroma_offset_l0_cr : chroma_offset_l1_cr,
                                                                                       ps_pu->b2_pred_mode == PRED_L0 ? chroma_offset_l0_cb : chroma_offset_l1_cb,
                                                                                       shift,
                                                                                       lvl_shift1,
-                                                                                      pu_ht >> (is_yuv420 ? clr_indx : 0),
-                                                                                      pu_wd >> (is_yuv444 ? 0 : clr_indx));
+                                                                                      pu_ht >> 1,
+                                                                                      pu_wd >> 1);
                     }
                     else
                     {
                         ps_codec->s_func_selector.ihevc_weighted_pred_chroma_uni_fptr(ps_pu->b2_pred_mode == PRED_L0 ? pi2_tmp1 : pi2_tmp2,
                                                                                       pu1_dst,
-                                                                                      func_src_strd,
-                                                                                      func_dst_strd,
+                                                                                      pu_wd,
+                                                                                      ref_strd,
                                                                                       ps_pu->b2_pred_mode == PRED_L0 ? chroma_weight_l0_cb : chroma_weight_l1_cb,
                                                                                       ps_pu->b2_pred_mode == PRED_L0 ? chroma_weight_l0_cr : chroma_weight_l1_cr,
                                                                                       ps_pu->b2_pred_mode == PRED_L0 ? chroma_offset_l0_cb : chroma_offset_l1_cb,
                                                                                       ps_pu->b2_pred_mode == PRED_L0 ? chroma_offset_l0_cr : chroma_offset_l1_cr,
                                                                                       shift,
                                                                                       lvl_shift1,
-                                                                                      pu_ht >> (is_yuv420 ? clr_indx : 0),
-                                                                                      pu_wd >> (is_yuv444 ? 0 : clr_indx));
+                                                                                      pu_ht >> 1,
+                                                                                      pu_wd >> 1);
                     }
                 }
             }
@@ -678,33 +638,26 @@ void ihevcd_inter_pred_ctb(process_ctxt_t *ps_proc)
             {
                 lvl_shift1 = 0;
                 lvl_shift2 = 0;
-
                 if((0 == clr_indx) && (ai2_xfrac[0] && ai2_yfrac[0]))
                     lvl_shift1 = (1 << 13);
 
                 if((0 == clr_indx) && (ai2_xfrac[1] && ai2_yfrac[1]))
                     lvl_shift2 = (1 << 13);
 
-                func_src_strd = pu_wd;
-                func_dst_strd = ref_strd;
-                if (clr_indx != 0)
+                if(clr_indx != 0)
                 {
-                    func_src_strd *= (chroma_pixel_strd / h_samp_factor);
-                    func_dst_strd *= (chroma_pixel_strd / h_samp_factor);
+                    pu_ht = (pu_ht >> 1);
                 }
-                func_ht = pu_ht >> (is_yuv420 ? clr_indx : 0);
-                func_wd = pu_wd << (is_yuv444 ? clr_indx : 0);
-
                 ps_codec->s_func_selector.ihevc_weighted_pred_bi_default_fptr(pi2_tmp1,
                                                                               pi2_tmp2,
                                                                               pu1_dst,
-                                                                              func_src_strd,
-                                                                              func_src_strd,
-                                                                              func_dst_strd,
+                                                                              pu_wd,
+                                                                              pu_wd,
+                                                                              ref_strd,
                                                                               lvl_shift1,
                                                                               lvl_shift2,
-                                                                              func_ht,
-                                                                              func_wd);
+                                                                              pu_ht,
+                                                                              pu_wd);
 
             }
         }

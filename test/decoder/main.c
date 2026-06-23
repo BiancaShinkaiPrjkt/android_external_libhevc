@@ -327,7 +327,7 @@ static const argument_t argument_mapping[] =
     { "--", "--save_chksum",            SAVE_CHKSUM,
         "Save Check sum file\n" },
     { "--",  "--chroma_format",          CHROMA_FORMAT,
-        "Output Chroma format Supported values YUV_420P, YUV_420SP_UV, YUV_420SP_VU, GRAY, YUV_444P\n" },
+        "Output Chroma format Supported values YUV_420P, YUV_422ILE, RGB_565, YUV_420SP_UV, YUV_420SP_VU\n" },
     { "-n", "--num_frames",             NUM_FRAMES,
         "Number of frames to be decoded\n" },
     { "--", "--num_cores",              NUM_CORES,
@@ -972,10 +972,7 @@ void dump_output(vid_dec_ctx_t *ps_app_ctx,
     if(NULL == s_dump_disp_frm_buf.pv_y_buf)
         return;
 
-    if(ps_app_ctx->e_output_chroma_format == IV_YUV_420P
-                    || ps_app_ctx->e_output_chroma_format == IV_YUV_444P
-                    || ps_app_ctx->e_output_chroma_format == IV_YUV_422P
-                    || ps_app_ctx->e_output_chroma_format == IV_GRAY)
+    if(ps_app_ctx->e_output_chroma_format == IV_YUV_420P)
     {
 #if DUMP_SINGLE_BUF
         {
@@ -997,20 +994,17 @@ void dump_output(vid_dec_ctx_t *ps_app_ctx,
                 buf += s_dump_disp_frm_buf.u4_y_strd;
             }
 
-            if(ps_app_ctx->e_output_chroma_format != IV_GRAY)
+            buf = (UWORD8 *)s_dump_disp_frm_buf.pv_u_buf;
+            for(i = 0; i < s_dump_disp_frm_buf.u4_u_ht; i++)
             {
-                buf = (UWORD8*)s_dump_disp_frm_buf.pv_u_buf;
-                for(i = 0; i < s_dump_disp_frm_buf.u4_u_ht; i++)
-                {
-                    fwrite(buf, 1, s_dump_disp_frm_buf.u4_u_wd, ps_op_file);
-                    buf += s_dump_disp_frm_buf.u4_u_strd;
-                }
-                buf = (UWORD8*)s_dump_disp_frm_buf.pv_v_buf;
-                for(i = 0; i < s_dump_disp_frm_buf.u4_v_ht; i++)
-                {
-                    fwrite(buf, 1, s_dump_disp_frm_buf.u4_v_wd, ps_op_file);
-                    buf += s_dump_disp_frm_buf.u4_v_strd;
-                }
+                fwrite(buf, 1, s_dump_disp_frm_buf.u4_u_wd, ps_op_file);
+                buf += s_dump_disp_frm_buf.u4_u_strd;
+            }
+            buf = (UWORD8 *)s_dump_disp_frm_buf.pv_v_buf;
+            for(i = 0; i < s_dump_disp_frm_buf.u4_v_ht; i++)
+            {
+                fwrite(buf, 1, s_dump_disp_frm_buf.u4_v_wd, ps_op_file);
+                buf += s_dump_disp_frm_buf.u4_v_strd;
             }
 
         }
@@ -1018,30 +1012,27 @@ void dump_output(vid_dec_ctx_t *ps_app_ctx,
         if(0 != chksum_save)
         {
             UWORD8 au1_y_chksum[16];
+            UWORD8 au1_u_chksum[16];
+            UWORD8 au1_v_chksum[16];
             calc_md5_cksum((UWORD8 *)s_dump_disp_frm_buf.pv_y_buf,
                            s_dump_disp_frm_buf.u4_y_strd,
                            s_dump_disp_frm_buf.u4_y_wd,
                            s_dump_disp_frm_buf.u4_y_ht,
                            au1_y_chksum);
-            fwrite(au1_y_chksum, sizeof(UWORD8), 16, ps_op_chksum_file);
+            calc_md5_cksum((UWORD8 *)s_dump_disp_frm_buf.pv_u_buf,
+                           s_dump_disp_frm_buf.u4_u_strd,
+                           s_dump_disp_frm_buf.u4_u_wd,
+                           s_dump_disp_frm_buf.u4_u_ht,
+                           au1_u_chksum);
+            calc_md5_cksum((UWORD8 *)s_dump_disp_frm_buf.pv_v_buf,
+                           s_dump_disp_frm_buf.u4_v_strd,
+                           s_dump_disp_frm_buf.u4_v_wd,
+                           s_dump_disp_frm_buf.u4_v_ht,
+                           au1_v_chksum);
 
-            if(ps_app_ctx->e_output_chroma_format != IV_GRAY)
-            {
-                UWORD8 au1_u_chksum[16];
-                UWORD8 au1_v_chksum[16];
-                calc_md5_cksum((UWORD8 *)s_dump_disp_frm_buf.pv_u_buf,
-                               s_dump_disp_frm_buf.u4_u_strd,
-                               s_dump_disp_frm_buf.u4_u_wd,
-                               s_dump_disp_frm_buf.u4_u_ht,
-                               au1_u_chksum);
-                calc_md5_cksum((UWORD8 *)s_dump_disp_frm_buf.pv_v_buf,
-                               s_dump_disp_frm_buf.u4_v_strd,
-                               s_dump_disp_frm_buf.u4_v_wd,
-                               s_dump_disp_frm_buf.u4_v_ht,
-                               au1_v_chksum);
-                fwrite(au1_u_chksum, sizeof(UWORD8), 16, ps_op_chksum_file);
-                fwrite(au1_v_chksum, sizeof(UWORD8), 16, ps_op_chksum_file);
-            }
+            fwrite(au1_y_chksum, sizeof(UWORD8), 16, ps_op_chksum_file);
+            fwrite(au1_u_chksum, sizeof(UWORD8), 16, ps_op_chksum_file);
+            fwrite(au1_v_chksum, sizeof(UWORD8), 16, ps_op_chksum_file);
         }
 #endif
     }
@@ -1075,6 +1066,38 @@ void dump_output(vid_dec_ctx_t *ps_app_ctx,
             }
         }
 #endif
+    }
+    else if(ps_app_ctx->e_output_chroma_format == IV_GRAY)
+    {
+        UWORD8 *buf;
+        buf = (UWORD8 *)s_dump_disp_frm_buf.pv_y_buf;
+        for(i = 0; i < s_dump_disp_frm_buf.u4_y_ht; i++)
+        {
+            fwrite(buf, 1, s_dump_disp_frm_buf.u4_y_wd, ps_op_file);
+            buf += s_dump_disp_frm_buf.u4_y_strd;
+        }
+    }
+    else if(ps_app_ctx->e_output_chroma_format == IV_RGBA_8888)
+    {
+        UWORD8 *buf;
+
+        buf = (UWORD8 *)s_dump_disp_frm_buf.pv_y_buf;
+        for(i = 0; i < s_dump_disp_frm_buf.u4_y_ht; i++)
+        {
+            fwrite(buf, 1, s_dump_disp_frm_buf.u4_y_wd * 4, ps_op_file);
+            buf += s_dump_disp_frm_buf.u4_y_strd * 4;
+        }
+    }
+    else
+    {
+        UWORD8 *buf;
+
+        buf = (UWORD8 *)s_dump_disp_frm_buf.pv_y_buf;
+        for(i = 0; i < s_dump_disp_frm_buf.u4_y_ht; i++)
+        {
+            fwrite(buf, 1, s_dump_disp_frm_buf.u4_y_strd * 2, ps_op_file);
+            buf += s_dump_disp_frm_buf.u4_y_strd * 2;
+        }
     }
 
     fflush(ps_op_file);
@@ -1231,16 +1254,19 @@ void parse_argument(vid_dec_ctx_t *ps_app_ctx, CHAR *argument, CHAR *value)
         case CHROMA_FORMAT:
             if((strcmp(value, "YUV_420P")) == 0)
                 ps_app_ctx->e_output_chroma_format = IV_YUV_420P;
-            else if((strcmp(value, "YUV_444P")) == 0)
-                ps_app_ctx->e_output_chroma_format = IV_YUV_444P;
+            else if((strcmp(value, "YUV_422ILE")) == 0)
+                ps_app_ctx->e_output_chroma_format = IV_YUV_422ILE;
+            else if((strcmp(value, "RGB_565")) == 0)
+                ps_app_ctx->e_output_chroma_format = IV_RGB_565;
+            else if((strcmp(value, "RGBA_8888")) == 0)
+                ps_app_ctx->e_output_chroma_format = IV_RGBA_8888;
             else if((strcmp(value, "YUV_420SP_UV")) == 0)
                 ps_app_ctx->e_output_chroma_format = IV_YUV_420SP_UV;
             else if((strcmp(value, "YUV_420SP_VU")) == 0)
                 ps_app_ctx->e_output_chroma_format = IV_YUV_420SP_VU;
-            else if((strcmp(value, "GRAY")) == 0)
+            else if((strcmp(value, "GRAY")) == 0 &&
+                    (ps_app_ctx->u4_enable_yuv_formats & (1 << CHROMA_FMT_IDC_MONOCHROME)))
                 ps_app_ctx->e_output_chroma_format = IV_GRAY;
-            else if((strcmp(value, "YUV_422P")) == 0)
-                ps_app_ctx->e_output_chroma_format = IV_YUV_422P;
             else
             {
                 printf("\nInvalid colour format setting it to IV_YUV_420P\n");
@@ -1392,7 +1418,7 @@ void read_cfg_file(vid_dec_ctx_t *ps_app_ctx, FILE *fp_cfg_file)
         argument[0] = '\0';
         /* Reading Input File Name */
         sscanf(line, "%s %s %s", argument, value, description);
-        if(argument[0] == '\0' || argument[0] == '#')
+        if(argument[0] == '\0')
             continue;
 
         parse_argument(ps_app_ctx, argument, value);
@@ -2417,23 +2443,30 @@ int main(WORD32 argc, CHAR *argv[])
                     s_ctl_op.u4_min_out_buf_size[2] = 0;
                     break;
                 }
-                case IV_YUV_422P:
-                {
-                    s_ctl_op.u4_min_out_buf_size[0] = ADAPTIVE_MAX_WD * ADAPTIVE_MAX_HT;
-                    s_ctl_op.u4_min_out_buf_size[1] = ADAPTIVE_MAX_WD * ADAPTIVE_MAX_HT >> 1;
-                    s_ctl_op.u4_min_out_buf_size[2] = ADAPTIVE_MAX_WD * ADAPTIVE_MAX_HT >> 1;
-                    break;
-                }
-                case IV_YUV_444P:
-                {
-                    s_ctl_op.u4_min_out_buf_size[0] = ADAPTIVE_MAX_WD * ADAPTIVE_MAX_HT;
-                    s_ctl_op.u4_min_out_buf_size[1] = ADAPTIVE_MAX_WD * ADAPTIVE_MAX_HT;
-                    s_ctl_op.u4_min_out_buf_size[2] = ADAPTIVE_MAX_WD * ADAPTIVE_MAX_HT;
-                    break;
-                }
                 case IV_GRAY:
                 {
                     s_ctl_op.u4_min_out_buf_size[0] = ADAPTIVE_MAX_WD * ADAPTIVE_MAX_HT;
+                    s_ctl_op.u4_min_out_buf_size[1] = 0;
+                    s_ctl_op.u4_min_out_buf_size[2] = 0;
+                    break;
+                }
+                case IV_YUV_422ILE:
+                {
+                    s_ctl_op.u4_min_out_buf_size[0] = ADAPTIVE_MAX_WD * ADAPTIVE_MAX_HT * 2;
+                    s_ctl_op.u4_min_out_buf_size[1] = 0;
+                    s_ctl_op.u4_min_out_buf_size[2] = 0;
+                    break;
+                }
+                case IV_RGBA_8888:
+                {
+                    s_ctl_op.u4_min_out_buf_size[0] = ADAPTIVE_MAX_WD * ADAPTIVE_MAX_HT * 4;
+                    s_ctl_op.u4_min_out_buf_size[1] = 0;
+                    s_ctl_op.u4_min_out_buf_size[2] = 0;
+                    break;
+                }
+                case IV_RGB_565:
+                {
+                    s_ctl_op.u4_min_out_buf_size[0] = ADAPTIVE_MAX_WD * ADAPTIVE_MAX_HT * 2;
                     s_ctl_op.u4_min_out_buf_size[1] = 0;
                     s_ctl_op.u4_min_out_buf_size[2] = 0;
                     break;

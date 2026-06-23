@@ -62,10 +62,8 @@
 /* File Includes                                                             */
 /*****************************************************************************/
 
-#include <string.h>
 #include "ihevc_typedefs.h"
 #include "ihevc_macros.h"
-#include "ihevc_defs.h"
 #include "ihevc_func_selector.h"
 #include "ihevc_platform_macros.h"
 #include "ihevc_intra_pred.h"
@@ -131,8 +129,7 @@ void ihevc_intra_pred_chroma_ref_substitution(UWORD8 *pu1_top_left,
                                               WORD32 nt,
                                               WORD32 nbr_flags,
                                               UWORD8 *pu1_dst,
-                                              WORD32 dst_strd,
-                                              WORD32 chroma_format_idc)
+                                              WORD32 dst_strd)
 {
     UWORD8 pu1_ref_u, pu1_ref_v;
     WORD32 dc_val, i, j;
@@ -198,18 +195,18 @@ void ihevc_intra_pred_chroma_ref_substitution(UWORD8 *pu1_top_left,
         /* Top nbrs  */
         if(0 != top)
         {
-            memcpy(&pu1_dst[(4 * nt) + 2], pu1_top, 2 * nt);
+            ihevc_memcpy_mul_8(&pu1_dst[(4 * nt) + 2], pu1_top, 2 * nt);
             // U-V interleaved Top-top right samples
         }
 
         /* Top - Right nbrs  */
         if(0 != tp_right)
         {
-            memcpy(&pu1_dst[(4 * nt) + 2 + 2 * nt], pu1_top + 2 * nt, 2 * nt);
+            ihevc_memcpy_mul_8(&pu1_dst[(4 * nt) + 2 + 2 * nt], pu1_top + 2 * nt, 2 * nt);
             // U-V interleaved Top-top right samples
         }
 
-        if(nt == 4 || (nt == 8 && chroma_format_idc == CHROMA_FMT_IDC_YUV444))
+        if(nt == 4)
         {
             /* 1 bit extraction for all the neighboring blocks */
             tp_left = (nbr_flags & 0x10000) >> 16;
@@ -277,9 +274,8 @@ void ihevc_intra_pred_chroma_ref_substitution(UWORD8 *pu1_top_left,
 
             }
         }
-        else if(nt == 8 || (nt == 16 && chroma_format_idc == CHROMA_FMT_IDC_YUV444))
+        else if(nt == 8)
         {
-            WORD32 sub_sample = chroma_format_idc == CHROMA_FMT_IDC_YUV444 ? 2 : 1;
             WORD32 nbr_flags_temp = 0;
             nbr_flags_temp = ((nbr_flags & 0xC) >> 2) + ((nbr_flags & 0xC0) >> 4)
                             + ((nbr_flags & 0x300) >> 4)
@@ -289,16 +285,16 @@ void ihevc_intra_pred_chroma_ref_substitution(UWORD8 *pu1_top_left,
             /* compute trailing zeors based on nbr_flag for substitution process of below left see section .*/
             /* as each bit in nbr flags corresponds to 8 pels for bot_left, left, top and topright but 1 pel for topleft */
             {
-                nbr_id_from_bl = look_up_trailing_zeros(nbr_flags_temp & 0XF) * (4 * sub_sample); /* for bottom left and left */
-                if(nbr_id_from_bl == 32 * sub_sample)
-                    nbr_id_from_bl = 16 * sub_sample;
-                if(nbr_id_from_bl == 16 * sub_sample)
+                nbr_id_from_bl = look_up_trailing_zeros(nbr_flags_temp & 0XF) * 4; /* for bottom left and left */
+                if(nbr_id_from_bl == 32)
+                    nbr_id_from_bl = 16;
+                if(nbr_id_from_bl == 16)
                 {
                     /* for top left : 1 pel per nbr bit */
                     if(!((nbr_flags_temp >> 8) & 0x1))
                     {
                         nbr_id_from_bl++;
-                        nbr_id_from_bl += look_up_trailing_zeros((nbr_flags_temp >> 4) & 0xF) * 4 * sub_sample; /* top and top right;  8 pels per nbr bit */
+                        nbr_id_from_bl += look_up_trailing_zeros((nbr_flags_temp >> 4) & 0xF) * 4; /* top and top right;  8 pels per nbr bit */
 
                     }
                 }
@@ -317,14 +313,14 @@ void ihevc_intra_pred_chroma_ref_substitution(UWORD8 *pu1_top_left,
             }
 
             /* for the loop of 4*Nt+1 pixels (excluding pixels computed from reverse substitution) */
-            while(nbr_id_from_bl < ((T8C_4NT * sub_sample)+1))
+            while(nbr_id_from_bl < ((T8C_4NT)+1))
             {
                 /* To Obtain the next unavailable idx flag after reverse neighbor substitution  */
                 /* Divide by 8 to obtain the original index */
-                frwd_nbr_flag = (nbr_id_from_bl >> (chroma_format_idc == CHROMA_FMT_IDC_YUV444 ? 3 : 2)); /*+ (nbr_id_from_bl & 0x1);*/
+                frwd_nbr_flag = (nbr_id_from_bl >> 2); /*+ (nbr_id_from_bl & 0x1);*/
 
                 /* The Top-left flag is at the last bit location of nbr_flags*/
-                if(nbr_id_from_bl == (T8C_4NT * sub_sample / 2))
+                if(nbr_id_from_bl == (T8C_4NT / 2))
                 {
                     get_bits = GET_BIT(nbr_flags_temp, 8);
 
@@ -343,23 +339,22 @@ void ihevc_intra_pred_chroma_ref_substitution(UWORD8 *pu1_top_left,
                         UWORD16 *pu2_dst;
                         /* 8 pel substitution (other than TL) */
                         pu2_dst = (UWORD16 *)&pu1_dst[(2 * nbr_id_from_bl) - 2];
-                        ihevc_memset_16bit((UWORD16 *)(pu1_dst + (2 * nbr_id_from_bl)), pu2_dst[0], 4 * sub_sample);
+                        ihevc_memset_16bit((UWORD16 *)(pu1_dst + (2 * nbr_id_from_bl)), pu2_dst[0], 4);
                     }
 
                 }
-                nbr_id_from_bl += (nbr_id_from_bl == (T8C_4NT * sub_sample / 2)) ? 1 : 4 * sub_sample;
+                nbr_id_from_bl += (nbr_id_from_bl == (T8C_4NT / 2)) ? 1 : 4;
             }
 
         }
-        else if(nt == 16 || (nt == 32 && chroma_format_idc == CHROMA_FMT_IDC_YUV444))
+        else if(nt == 16)
         {
-            WORD32 sub_sample = chroma_format_idc == CHROMA_FMT_IDC_YUV444 ? 2 : 1;
             /* compute trailing ones based on mbr_flag for substitution process of below left see section .*/
             /* as each bit in nbr flags corresponds to 4 pels for bot_left, left, top and topright but 1 pel for topleft */
             {
-                nbr_id_from_bl = look_up_trailing_zeros((nbr_flags & 0XFF)) * 4 * sub_sample; /* for bottom left and left */
+                nbr_id_from_bl = look_up_trailing_zeros((nbr_flags & 0XFF)) * 4; /* for bottom left and left */
 
-                if(nbr_id_from_bl == 32 * sub_sample)
+                if(nbr_id_from_bl == 32)
                 {
                     /* for top left : 1 pel per nbr bit */
                     if(!((nbr_flags >> 16) & 0x1))
@@ -367,7 +362,7 @@ void ihevc_intra_pred_chroma_ref_substitution(UWORD8 *pu1_top_left,
                         /* top left not available */
                         nbr_id_from_bl++;
                         /* top and top right;  4 pels per nbr bit */
-                        nbr_id_from_bl += look_up_trailing_zeros((nbr_flags >> 8) & 0xFF) * 4 * sub_sample;
+                        nbr_id_from_bl += look_up_trailing_zeros((nbr_flags >> 8) & 0xFF) * 4;
                     }
                 }
                 /* Reverse Substitution Process*/
@@ -385,14 +380,14 @@ void ihevc_intra_pred_chroma_ref_substitution(UWORD8 *pu1_top_left,
             }
 
             /* for the loop of 4*Nt+1 pixels (excluding pixels computed from reverse substitution) */
-            while(nbr_id_from_bl < ((T16C_4NT * sub_sample)+1))
+            while(nbr_id_from_bl < ((T16C_4NT)+1))
             {
                 /* To Obtain the next unavailable idx flag after reverse neighbor substitution  */
                 /* Devide by 4 to obtain the original index */
-                frwd_nbr_flag = (nbr_id_from_bl >> (chroma_format_idc == CHROMA_FMT_IDC_YUV444 ? 3 : 2)); /*+ (nbr_id_from_bl & 0x1);*/
+                frwd_nbr_flag = (nbr_id_from_bl >> 2); /*+ (nbr_id_from_bl & 0x1);*/
 
                 /* The Top-left flag is at the last bit location of nbr_flags*/
-                if(nbr_id_from_bl == (T16C_4NT * sub_sample / 2))
+                if(nbr_id_from_bl == (T16C_4NT / 2))
                 {
                     get_bits = GET_BIT(nbr_flags, 16);
                     /* only pel substitution for TL */
@@ -410,108 +405,15 @@ void ihevc_intra_pred_chroma_ref_substitution(UWORD8 *pu1_top_left,
                         UWORD16 *pu2_dst;
                         /* 4 pel substitution (other than TL) */
                         pu2_dst = (UWORD16 *)&pu1_dst[(2 * nbr_id_from_bl) - 2];
-                        ihevc_memset_16bit((UWORD16 *)(pu1_dst + (2 * nbr_id_from_bl)), pu2_dst[0], 4 * sub_sample);
+                        ihevc_memset_16bit((UWORD16 *)(pu1_dst + (2 * nbr_id_from_bl)), pu2_dst[0], 4);
                     }
 
                 }
-                nbr_id_from_bl += (nbr_id_from_bl == (T16C_4NT * sub_sample / 2)) ? 1 : 4 * sub_sample;
+                nbr_id_from_bl += (nbr_id_from_bl == (T16C_4NT / 2)) ? 1 : 4;
             }
         }
     }
 }
-
-
-/**
-*******************************************************************************
-*
-* @brief
-*    Intra prediction interpolation filter for chroma ref_filtering (4:4:4)
-*
-*
-* @par Description:
-*    Reference DC filtering for neighboring chroma samples dependent on TU size and
-*    mode  Refer to section 8.4.4.2.3 in the standard
-*
-* @param[in] pu1_src
-*  UWORD8 pointer to the source
-*
-* @param[out] pu1_dst
-*  UWORD8 pointer to the destination
-*
-* @param[in] nt
-*  integer Transform Block size
-*
-* @param[in] mode
-*  integer intraprediction mode
-*
-* @param[in] strong_intra_smoothing_enable_flag
-*  integer containing intra_smoothing_disabled_flag and strong_smoothing_enable_flag
-*
-* @returns
-*
-* @remarks
-*  None
-*
-*******************************************************************************
-*/
-
-void ihevc_intra_pred_chroma_ref_filtering(UWORD8 *pu1_src,
-                                           WORD32 nt,
-                                           UWORD8 *pu1_dst,
-                                           WORD32 mode,
-                                           WORD32 intra_smoothing_flag)
-{
-    WORD32 filter_flag;
-    WORD32 i; /* Generic indexing variable */
-    WORD32 four_nt = 4 * nt;
-    UWORD8 au1_flt[((4 * MAX_CU_SIZE) + 1) * 2];
-    WORD32 intra_smoothing_disabled_flag = (intra_smoothing_flag >> 3) & 0x1;
-    WORD32 strong_intra_smoothing_enable_flag = intra_smoothing_flag & 0x1;
-    UNUSED(strong_intra_smoothing_enable_flag);
-
-    if(intra_smoothing_disabled_flag)
-    {
-        if(pu1_src == pu1_dst) return;
-        for(i = 0; i < (2 * (four_nt + 1)); i += 2)
-        {
-            pu1_dst[i]     = pu1_src[i];
-            pu1_dst[i + 1] = pu1_src[i + 1];
-        }
-        return;
-    }
-
-    filter_flag = gau1_intra_pred_ref_filter[mode] & (1 << (CTZ(nt) - 2));
-    if(0 == filter_flag)
-    {
-        if(pu1_src == pu1_dst) return;
-        for(i = 0; i < (2 * (four_nt + 1)); i += 2)
-        {
-            pu1_dst[i]     = pu1_src[i];
-            pu1_dst[i + 1] = pu1_src[i + 1];
-        }
-    }
-    else
-    {
-        /* Extremities Untouched*/
-        au1_flt[0] = pu1_src[0];
-        au1_flt[1] = pu1_src[1];
-        au1_flt[four_nt * 2] = pu1_src[four_nt * 2];
-        au1_flt[(four_nt * 2) + 1] = pu1_src[(four_nt * 2) + 1];
-
-        for(i = 2; i < four_nt * 2; i += 2)
-        {
-            au1_flt[i] = (pu1_src[i - 2] + 2 * pu1_src[i] + pu1_src[i + 2] + 2) >> 2;
-            au1_flt[i + 1] = (pu1_src[i - 1] + 2 * pu1_src[i + 1] + pu1_src[i + 3] + 2) >> 2;
-        }
-
-        for(i = 0; i < (2 * (four_nt + 1)); i += 2)
-        {
-            pu1_dst[i]     = au1_flt[i];
-            pu1_dst[i + 1] = au1_flt[i + 1];
-        }
-    }
-}
-
 
 
 /**

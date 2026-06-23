@@ -111,7 +111,7 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
     UWORD32 *pu4_vert_bs, *pu4_horz_bs;
     UWORD32 *pu4_ctb_vert_bs, *pu4_ctb_horz_bs;
     WORD32 bs_strd;
-    WORD32 src_strd, chroma_strd;
+    WORD32 src_strd;
     UWORD8 *pu1_qp;
     UWORD16 *pu2_ctb_no_loop_filter_flag;
     UWORD16 au2_ctb_no_loop_filter_flag[9];
@@ -128,9 +128,6 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
     codec_t *ps_codec;
     slice_header_t *ps_slice_hdr;
 
-    ihevc_deblk_chroma_horz_ft *pf_deblk_chroma_horz;
-    ihevc_deblk_chroma_vert_ft *pf_deblk_chroma_vert;
-
     PROFILE_DISABLE_DEBLK();
 
     ps_sps = ps_deblk->ps_sps;
@@ -138,25 +135,8 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
     ps_codec = ps_deblk->ps_codec;
     ps_slice_hdr = ps_deblk->ps_slice_hdr;
 
-    WORD32 is_yuv422 = ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV422 ? 1 : 0;
-    WORD32 is_yuv444 = ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV444 ? 1 : 0;
-    WORD32 h_samp_factor = (CHROMA_FMT_IDC_YUV444 == ps_sps->i1_chroma_format_idc) ? 1 : 2;
-    WORD32 v_samp_factor = (CHROMA_FMT_IDC_YUV420 == ps_sps->i1_chroma_format_idc) ? 2 : 1;
-    WORD32 chroma_pixel_strd = 2;
-
     log2_ctb_size = ps_sps->i1_log2_ctb_size;
     ctb_size = (1 << ps_sps->i1_log2_ctb_size);
-
-    if(is_yuv422)
-    {
-        pf_deblk_chroma_horz = ps_codec->s_func_selector.ihevc_deblk_422chroma_horz_fptr;
-        pf_deblk_chroma_vert = ps_codec->s_func_selector.ihevc_deblk_422chroma_vert_fptr;
-    }
-    else
-    {
-        pf_deblk_chroma_horz = ps_codec->s_func_selector.ihevc_deblk_chroma_horz_fptr;
-        pf_deblk_chroma_vert = ps_codec->s_func_selector.ihevc_deblk_chroma_vert_fptr;
-    }
 
     /* strides are in units of number of bytes */
     /* ctb_size * ctb_size / 8 / 16 is the number of bytes needed per CTB */
@@ -231,7 +211,6 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
     }
 
     src_strd = ps_codec->i4_strd;
-    chroma_strd = src_strd * chroma_pixel_strd / h_samp_factor;
 
     /* Luma Vertical Edge */
 
@@ -529,52 +508,43 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
             ps_slice_hdr_top = ps_codec->ps_slice_hdr_base + ps_deblk->pu1_slice_idx[cur_ctb_indx - ps_sps->i2_pic_wd_in_ctb];
         }
 
-        pu1_src = ps_deblk->pu1_cur_pic_chroma + ((ps_deblk->i4_ctb_x * chroma_pixel_strd / h_samp_factor + ps_deblk->i4_ctb_y * ps_deblk->ps_codec->i4_strd * chroma_pixel_strd / (h_samp_factor * v_samp_factor)) << log2_ctb_size);
-        pu1_src += i4_is_last_ctb_y ? ((ps_codec->i4_strd * chroma_pixel_strd) / (h_samp_factor * v_samp_factor)) << log2_ctb_size : 0;
+        pu1_src = ps_deblk->pu1_cur_pic_chroma + ((ps_deblk->i4_ctb_x + ps_deblk->i4_ctb_y * ps_deblk->ps_codec->i4_strd / 2) << log2_ctb_size);
+        pu1_src += i4_is_last_ctb_y ? (ps_deblk->ps_codec->i4_strd / 2) << log2_ctb_size : 0;
 
         /** Deblocking is done on a shifted CTB -
          *  Vertical edge processing is done by shifting the CTB up by four pixels */
-        pu1_src -= 4 * chroma_strd;
+        pu1_src -= 4 * src_strd;
 
-        for(col = 0; col < ctb_size / (8 * h_samp_factor); col++)
+        for(col = 0; col < ctb_size / 16; col++)
         {
-            WORD32 shift = 0;
-
-            if(is_yuv444 && 6 != log2_ctb_size)
-                shift = (col & 1) << (log2_ctb_size - 1);
 
             /* BS for the column - Last row is excluded and the top row is included*/
-            u4_bs = (pu4_vert_bs[0] >> shift) << 2;
+            u4_bs = pu4_vert_bs[0] << 2;
 
             if(ps_deblk->i4_ctb_y || i4_is_last_ctb_y)
             {
                 /* Picking the last BS of the previous CTB corresponding to the same column */
                 UWORD32 *pu4_vert_bs_top = (UWORD32 *)((UWORD8 *)pu4_vert_bs - bs_strd);
-                UWORD32 u4_top_bs = (*pu4_vert_bs_top) >> (shift + (1 << (log2_ctb_size - 1)) - 2);
+                UWORD32 u4_top_bs = (*pu4_vert_bs_top) >> ((1 << (log2_ctb_size - 1)) - 2);
                 u4_bs |= u4_top_bs & 3;
             }
 
-            if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV420) {
-                /* Every alternate boundary strength value is used for chroma */
-                u4_bs &= 0x22222222;
-            } else if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV444 || ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV422) {
-                /* Every boundary strength value is used for chroma */
-                u4_bs &= 0xAAAAAAAA;
-            }
+            /* Every alternate boundary strength value is used for chroma */
+            u4_bs &= 0x22222222;
 
-            for(row = 0; row < ctb_size / (4 * v_samp_factor);)
+            for(row = 0; row < ctb_size / 8;)
             {
                 WORD8 i1_tc_offset_div2 = ps_slice_hdr->i1_tc_offset_div2;
 
-                bs_tz = CTZ(u4_bs) >> v_samp_factor;
+                bs_tz = CTZ(u4_bs) >> 2;
                 if(0 != bs_tz)
                 {
-                    if((row + bs_tz) >= (ctb_size / (4 * v_samp_factor)))
-                        pu1_src += 4 * (ctb_size / (4 * v_samp_factor) - row) * chroma_strd;
+                    if((row + bs_tz) >= (ctb_size / 8))
+                        pu1_src += 4 * (ctb_size / 8 - row) * src_strd;
                     else
-                        pu1_src += 4 * bs_tz  * chroma_strd;
+                        pu1_src += 4 * bs_tz  * src_strd;
                     row += bs_tz;
-                    u4_bs = u4_bs >> (bs_tz << v_samp_factor);
+                    u4_bs = u4_bs >> (bs_tz << 2);
                     continue;
                 }
 
@@ -592,12 +562,12 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
                     {
                         qp_p = u4_qp_const_in_ctb[1] ?
                                         pu1_qp[-ctb_size / 8 * qp_strd] :
-                                        pu1_qp[h_samp_factor * col - 1 - qp_strd];
+                                        pu1_qp[2 * col - 1 - qp_strd];
                     }
 
                     qp_q = u4_qp_const_in_ctb[1] ?
                                     pu1_qp[-ctb_size / 8 * qp_strd] :
-                                    pu1_qp[h_samp_factor * col - qp_strd];
+                                    pu1_qp[2 * col - qp_strd];
                 }
                 else
                 {
@@ -605,32 +575,30 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
                     {
                         qp_p = u4_qp_const_in_ctb[2] ?
                                         pu1_qp[-ctb_size / 8] :
-                                        pu1_qp[((row - 1) >> (2 - v_samp_factor)) * qp_strd - 1];
+                                        pu1_qp[(row - 1) * qp_strd - 1];
                     }
                     else
                     {
                         qp_p = u4_qp_const_in_ctb[3] ?
                                         pu1_qp[0] :
-                                        pu1_qp[((row - 1) >> (2 - v_samp_factor)) * qp_strd + h_samp_factor * col - 1];
+                                        pu1_qp[(row - 1) * qp_strd + 2 * col - 1];
                     }
 
                     qp_q = u4_qp_const_in_ctb[3] ?
                                     pu1_qp[0] :
-                                    pu1_qp[((row - 1) >> (2 - v_samp_factor)) * qp_strd + h_samp_factor * col];
+                                    pu1_qp[(row - 1) * qp_strd + 2 * col];
                 }
 
-                filter_p = (pu2_ctb_no_loop_filter_flag[(row + (2 - v_samp_factor)) >> (2 - v_samp_factor)] >> (col << (h_samp_factor - 1))) & 1;
-                filter_q = (pu2_ctb_no_loop_filter_flag[(row + (2 - v_samp_factor)) >> (2 - v_samp_factor)] >> (col << (h_samp_factor - 1))) & 2;
+                filter_p = (pu2_ctb_no_loop_filter_flag[row] >> (col << 1)) & 1;
+                filter_q = (pu2_ctb_no_loop_filter_flag[row] >> (col << 1)) & 2;
                 /* filter_p and filter_q are inverted as they are calculated using no_loop_filter_flags */
                 filter_p = !filter_p;
                 filter_q = !filter_q;
 
                 if(filter_p || filter_q)
                 {
-                    if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV420) {
-                        ASSERT(1 == ((u4_bs & 3) >> 1));
-                    }
-                    DUMP_DEBLK_CHROMA_VERT(pu1_src, chroma_strd,
+                    ASSERT(1 == ((u4_bs & 3) >> 1));
+                    DUMP_DEBLK_CHROMA_VERT(pu1_src, src_strd,
                                            u4_bs & 3, qp_p, qp_q,
                                            ps_pps->i1_pic_cb_qp_offset,
                                            ps_pps->i1_pic_cr_qp_offset,
@@ -638,46 +606,37 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
                                            filter_p, filter_q);
                     if(chroma_yuv420sp_vu)
                     {
-                        pf_deblk_chroma_vert(pu1_src,
-                                             chroma_strd,
-                                             qp_q,
-                                             qp_p,
-                                             ps_pps->i1_pic_cr_qp_offset,
-                                             ps_pps->i1_pic_cb_qp_offset,
-                                             i1_tc_offset_div2,
-                                             filter_q,
-                                             filter_p,
-                                             ps_sps->i1_chroma_format_idc);
+                        ps_codec->s_func_selector.ihevc_deblk_chroma_vert_fptr(pu1_src,
+                                                                               src_strd,
+                                                                               qp_q,
+                                                                               qp_p,
+                                                                               ps_pps->i1_pic_cr_qp_offset,
+                                                                               ps_pps->i1_pic_cb_qp_offset,
+                                                                               i1_tc_offset_div2,
+                                                                               filter_q,
+                                                                               filter_p);
                     }
                     else
                     {
-                        pf_deblk_chroma_vert(pu1_src,
-                                             chroma_strd,
-                                             qp_p,
-                                             qp_q,
-                                             ps_pps->i1_pic_cb_qp_offset,
-                                             ps_pps->i1_pic_cr_qp_offset,
-                                             i1_tc_offset_div2,
-                                             filter_p,
-                                             filter_q,
-                                             ps_sps->i1_chroma_format_idc);
+                        ps_codec->s_func_selector.ihevc_deblk_chroma_vert_fptr(pu1_src,
+                                                                               src_strd,
+                                                                               qp_p,
+                                                                               qp_q,
+                                                                               ps_pps->i1_pic_cb_qp_offset,
+                                                                               ps_pps->i1_pic_cr_qp_offset,
+                                                                               i1_tc_offset_div2,
+                                                                               filter_p,
+                                                                               filter_q);
                     }
                 }
 
-                pu1_src += 4 * chroma_strd;
-                u4_bs = u4_bs >> (2 * v_samp_factor);
+                pu1_src += 4 * src_strd;
+                u4_bs = u4_bs >> 4;
                 row++;
             }
 
-            pu1_src -= (((src_strd * chroma_pixel_strd) / (h_samp_factor * v_samp_factor)) << log2_ctb_size);
-            if(is_yuv444)
-            {
-                if((64 ==ctb_size) || ((32 == ctb_size) && (col & 1))) pu4_vert_bs++;
-            }
-            else
-            {
-                pu4_vert_bs += (64 == ctb_size) ? 2 : 1;
-            }
+            pu4_vert_bs += (64 == ctb_size) ? 2 : 1;
+            pu1_src -= ((src_strd / 2) << log2_ctb_size);
             pu1_src += 16;
         }
     }
@@ -696,21 +655,16 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
             ps_slice_hdr_left = ps_codec->ps_slice_hdr_base + ps_deblk->pu1_slice_idx[cur_ctb_indx - 1];
         }
 
-        pu1_src = ps_deblk->pu1_cur_pic_chroma + ((ps_deblk->i4_ctb_x * chroma_pixel_strd / h_samp_factor + ps_deblk->i4_ctb_y * ps_deblk->ps_codec->i4_strd * chroma_pixel_strd / (v_samp_factor * h_samp_factor)) << log2_ctb_size);
-        pu1_src += i4_is_last_ctb_x ? ctb_size * chroma_pixel_strd / h_samp_factor : 0;
+        pu1_src = ps_deblk->pu1_cur_pic_chroma + ((ps_deblk->i4_ctb_x + ps_deblk->i4_ctb_y * ps_deblk->ps_codec->i4_strd / 2) << log2_ctb_size);
+        pu1_src += i4_is_last_ctb_x ? ctb_size : 0;
 
         /** Deblocking is done on a shifted CTB -
          * Vertical edge processing is done by shifting the CTB up by four pixels (8 here beacuse UV are interleaved) */
         pu1_src -= 8;
-        for(row = 0; row < ctb_size / (8 * v_samp_factor); row++)
+        for(row = 0; row < ctb_size / 16; row++)
         {
-            WORD32 shift = 0;
-
-            if((is_yuv444 || is_yuv422) && 6 != log2_ctb_size)
-                shift = (row & 1) << (log2_ctb_size - 1);
-
             /* BS for the row - Last column is excluded and the left column is included*/
-            u4_bs = (pu4_horz_bs[0] >> shift) << 2;
+            u4_bs = pu4_horz_bs[0] << 2;
 
             if(ps_deblk->i4_ctb_x || i4_is_last_ctb_x)
             {
@@ -718,29 +672,24 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
                 * UWORD32 *pu4_horz_bs_left = (UWORD32 *)((UWORD8 *)pu4_horz_bs - (ctb_size / 8) * (ctb_size / 4) / 8 * 2);
                 */
                 UWORD32 *pu4_horz_bs_left = (UWORD32 *)((UWORD8 *)pu4_horz_bs - (1 << (2 * log2_ctb_size - 7)));
-                UWORD32 u4_left_bs = (*pu4_horz_bs_left) >> (shift + (1 << (log2_ctb_size - 1)) - 2);
+                UWORD32 u4_left_bs = (*pu4_horz_bs_left) >> ((1 << (log2_ctb_size - 1)) - 2);
                 u4_bs |= u4_left_bs & 3;
             }
 
-            if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV420 || ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV422) {
-                /* Every alternate boundary strength value is used for chroma */
-                u4_bs &= 0x22222222;
-            } else if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV444) {
-                /* Every boundary strength value is used for chroma */
-                u4_bs &= 0xAAAAAAAA;
-            }
+            /* Every alternate boundary strength value is used for chroma */
+            u4_bs &= 0x22222222;
 
-            for(col = 0; col < ctb_size / (4 * h_samp_factor);)
+            for(col = 0; col < ctb_size / 8;)
             {
                 WORD8 i1_tc_offset_div2 = ps_slice_hdr->i1_tc_offset_div2;
 
-                bs_tz = CTZ(u4_bs) >> h_samp_factor;
+                bs_tz = CTZ(u4_bs) >> 2;
                 if(0 != bs_tz)
                 {
-                    u4_bs = u4_bs >> (bs_tz << h_samp_factor);
+                    u4_bs = u4_bs >> (bs_tz << 2);
 
-                    if((col + bs_tz) >= (ctb_size / (4 * h_samp_factor)))
-                        pu1_src += 8 * (ctb_size / (4 * h_samp_factor) - col);
+                    if((col + bs_tz) >= (ctb_size / 8))
+                        pu1_src += 8 * (ctb_size / 8 - col);
                     else
                         pu1_src += 8 * bs_tz;
 
@@ -762,12 +711,12 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
                     {
                         qp_p = u4_qp_const_in_ctb[2] ?
                                         pu1_qp[-ctb_size / 8] :
-                                        pu1_qp[(v_samp_factor * row - 1) * qp_strd - 1];
+                                        pu1_qp[(2 * row - 1) * qp_strd - 1];
                     }
 
                     qp_q = u4_qp_const_in_ctb[2] ?
                                     pu1_qp[-ctb_size / 8] :
-                                    pu1_qp[(v_samp_factor * row) * qp_strd - 1];
+                                    pu1_qp[(2 * row) * qp_strd - 1];
                 }
                 else
                 {
@@ -775,31 +724,30 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
                     {
                         qp_p = u4_qp_const_in_ctb[1] ?
                                         pu1_qp[-ctb_size / 8 * qp_strd] :
-                                        pu1_qp[((col - 1) >> (2 - h_samp_factor)) - qp_strd];
+                                        pu1_qp[col - 1 - qp_strd];
                     }
                     else
                     {
                         qp_p = u4_qp_const_in_ctb[3] ?
                                         pu1_qp[0] :
-                                        pu1_qp[((col - 1) >> (2 - h_samp_factor)) +  (v_samp_factor * row - 1) * qp_strd];
+                                        pu1_qp[(col - 1) +  (2 * row - 1) * qp_strd];
                     }
 
                     qp_q = u4_qp_const_in_ctb[3] ?
                                     pu1_qp[0] :
-                                    pu1_qp[((col - 1) >> (2 - h_samp_factor)) + v_samp_factor * row * qp_strd];
+                                    pu1_qp[(col - 1) + 2 * row * qp_strd];
                 }
-                filter_p = (pu2_ctb_no_loop_filter_flag[row * v_samp_factor] >> ((col + 2 - h_samp_factor) >> (2 - h_samp_factor))) & 1;
-                filter_q = (pu2_ctb_no_loop_filter_flag[(row * v_samp_factor) + 1] >> ((col + 2 - h_samp_factor) >> (2 - h_samp_factor))) & 1;
+
+                filter_p = (pu2_ctb_no_loop_filter_flag[row << 1] >> col) & 1;
+                filter_q = (pu2_ctb_no_loop_filter_flag[(row << 1) + 1] >> col) & 1;
                 /* filter_p and filter_q are inverted as they are calculated using no_loop_filter_flags */
                 filter_p = !filter_p;
                 filter_q = !filter_q;
 
                 if(filter_p || filter_q)
                 {
-                    if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV420) {
-                        ASSERT(1 == ((u4_bs & 3) >> 1));
-                    }
-                    DUMP_DEBLK_CHROMA_HORZ(pu1_src, chroma_strd,
+                    ASSERT(1 == ((u4_bs & 3) >> 1));
+                    DUMP_DEBLK_CHROMA_HORZ(pu1_src, src_strd,
                                            u4_bs & 3, qp_p, qp_q,
                                            ps_pps->i1_pic_cb_qp_offset,
                                            ps_pps->i1_pic_cr_qp_offset,
@@ -807,46 +755,38 @@ void ihevcd_deblk_ctb(deblk_ctxt_t *ps_deblk,
                                            filter_p, filter_q);
                     if(chroma_yuv420sp_vu)
                     {
-                        pf_deblk_chroma_horz(pu1_src,
-                                             chroma_strd,
-                                             qp_q,
-                                             qp_p,
-                                             ps_pps->i1_pic_cr_qp_offset,
-                                             ps_pps->i1_pic_cb_qp_offset,
-                                             i1_tc_offset_div2,
-                                             filter_q,
-                                             filter_p,
-                                             ps_sps->i1_chroma_format_idc);
+                        ps_codec->s_func_selector.ihevc_deblk_chroma_horz_fptr(pu1_src,
+                                                                               src_strd,
+                                                                               qp_q,
+                                                                               qp_p,
+                                                                               ps_pps->i1_pic_cr_qp_offset,
+                                                                               ps_pps->i1_pic_cb_qp_offset,
+                                                                               i1_tc_offset_div2,
+                                                                               filter_q,
+                                                                               filter_p);
                     }
                     else
                     {
-                        pf_deblk_chroma_horz(pu1_src,
-                                             chroma_strd,
-                                             qp_p,
-                                             qp_q,
-                                             ps_pps->i1_pic_cb_qp_offset,
-                                             ps_pps->i1_pic_cr_qp_offset,
-                                             i1_tc_offset_div2,
-                                             filter_p,
-                                             filter_q,
-                                             ps_sps->i1_chroma_format_idc);
+                        ps_codec->s_func_selector.ihevc_deblk_chroma_horz_fptr(pu1_src,
+                                                                               src_strd,
+                                                                               qp_p,
+                                                                               qp_q,
+                                                                               ps_pps->i1_pic_cb_qp_offset,
+                                                                               ps_pps->i1_pic_cr_qp_offset,
+                                                                               i1_tc_offset_div2,
+                                                                               filter_p,
+                                                                               filter_q);
                     }
                 }
 
                 pu1_src += 8;
-                u4_bs = u4_bs >> (2 * h_samp_factor);
+                u4_bs = u4_bs >> 4;
                 col++;
             }
-            if(is_yuv444 || is_yuv422)
-            {
-                if((64 == ctb_size) || ((32 == ctb_size) && (row & 1))) pu4_horz_bs++;
-            }
-            else
-            {
-                pu4_horz_bs += (64 == ctb_size) ? 2 : 1;
-            }
-            pu1_src -= ctb_size * (chroma_pixel_strd / h_samp_factor);
-            pu1_src += 8 * chroma_strd;
+
+            pu4_horz_bs += (64 == ctb_size) ? 2 : 1;
+            pu1_src -= ctb_size;
+            pu1_src += 8 * src_strd;
 
         }
     }

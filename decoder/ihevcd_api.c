@@ -227,34 +227,21 @@ static IV_API_CALL_STATUS_T api_check_struct_sanity(iv_obj_t *ps_handle,
 
             if((ps_ip->s_ivd_create_ip_t.e_output_format != IV_YUV_420P)
                             && (ps_ip->s_ivd_create_ip_t.e_output_format
+                                            != IV_YUV_422ILE)
+                            && (ps_ip->s_ivd_create_ip_t.e_output_format
+                                            != IV_RGB_565)
+                            && (ps_ip->s_ivd_create_ip_t.e_output_format
                                             != IV_YUV_420SP_UV)
                             && (ps_ip->s_ivd_create_ip_t.e_output_format
                                             != IV_YUV_420SP_VU)
                             && (ps_ip->s_ivd_create_ip_t.e_output_format
-                                            != IV_GRAY)
-                            && (ps_ip->s_ivd_create_ip_t.e_output_format
-                                            != IV_YUV_444P)
-                            && (ps_ip->s_ivd_create_ip_t.e_output_format
-                                             != IV_YUV_422P))
+                                            != IV_GRAY))
             {
                 ps_op->s_ivd_create_op_t.u4_error_code |= 1
                                 << IVD_UNSUPPORTEDPARAM;
                 ps_op->s_ivd_create_op_t.u4_error_code |=
                                 IVD_INIT_DEC_COL_FMT_NOT_SUPPORTED;
 
-                return (IV_FAIL);
-            }
-
-            /* Shared display mode is supported only for 420SP and 420P formats */
-            if((ps_ip->s_ivd_create_ip_t.e_output_format != IV_YUV_420P)
-                            && (ps_ip->s_ivd_create_ip_t.e_output_format != IV_YUV_420SP_UV)
-                            && (ps_ip->s_ivd_create_ip_t.e_output_format != IV_YUV_420SP_VU)
-                            && ps_ip->s_ivd_create_ip_t.u4_share_disp_buf == 1)
-            {
-                ps_op->s_ivd_create_op_t.u4_error_code |= 1
-                                << IVD_UNSUPPORTEDPARAM;
-                ps_op->s_ivd_create_op_t.u4_error_code |=
-                                IVD_INIT_DEC_FAILED;
                 return (IV_FAIL);
             }
 
@@ -982,13 +969,6 @@ void ihevcd_update_function_ptr(codec_t *ps_codec)
     ps_codec->apf_intra_pred_chroma[9] =  (pf_intra_pred)ps_codec->s_func_selector.ihevc_intra_pred_chroma_ver_fptr;
     ps_codec->apf_intra_pred_chroma[10] = (pf_intra_pred)ps_codec->s_func_selector.ihevc_intra_pred_chroma_mode_27_to_33_fptr;
 
-    /* Init itrans res function array */
-    ps_codec->apf_itrans_res[0] = (pf_itrans_res)ps_codec->s_func_selector.ihevc_itrans_res_4x4_ttype1_fptr;
-    ps_codec->apf_itrans_res[1] = (pf_itrans_res)ps_codec->s_func_selector.ihevc_itrans_res_4x4_fptr;
-    ps_codec->apf_itrans_res[2] = (pf_itrans_res)ps_codec->s_func_selector.ihevc_itrans_res_8x8_fptr;
-    ps_codec->apf_itrans_res[3] = (pf_itrans_res)ps_codec->s_func_selector.ihevc_itrans_res_16x16_fptr;
-    ps_codec->apf_itrans_res[4] = (pf_itrans_res)ps_codec->s_func_selector.ihevc_itrans_res_32x32_fptr;
-
     /* Init itrans_recon function array */
     ps_codec->apf_itrans_recon[0] = (pf_itrans_recon)ps_codec->s_func_selector.ihevc_itrans_recon_4x4_ttype1_fptr;
     ps_codec->apf_itrans_recon[1] = (pf_itrans_recon)ps_codec->s_func_selector.ihevc_itrans_recon_4x4_fptr;
@@ -998,7 +978,6 @@ void ihevcd_update_function_ptr(codec_t *ps_codec)
     ps_codec->apf_itrans_recon[5] = (pf_itrans_recon)ps_codec->s_func_selector.ihevc_chroma_itrans_recon_4x4_fptr;
     ps_codec->apf_itrans_recon[6] = (pf_itrans_recon)ps_codec->s_func_selector.ihevc_chroma_itrans_recon_8x8_fptr;
     ps_codec->apf_itrans_recon[7] = (pf_itrans_recon)ps_codec->s_func_selector.ihevc_chroma_itrans_recon_16x16_fptr;
-    ps_codec->apf_itrans_recon[8] = (pf_itrans_recon)ps_codec->s_func_selector.ihevc_chroma_itrans_recon_32x32_fptr;
 
     /* Init recon function array */
     ps_codec->apf_recon[0] = (pf_recon)ps_codec->s_func_selector.ihevc_recon_4x4_ttype1_fptr;
@@ -1009,13 +988,10 @@ void ihevcd_update_function_ptr(codec_t *ps_codec)
     ps_codec->apf_recon[5] = (pf_recon)ps_codec->s_func_selector.ihevc_chroma_recon_4x4_fptr;
     ps_codec->apf_recon[6] = (pf_recon)ps_codec->s_func_selector.ihevc_chroma_recon_8x8_fptr;
     ps_codec->apf_recon[7] = (pf_recon)ps_codec->s_func_selector.ihevc_chroma_recon_16x16_fptr;
-    ps_codec->apf_recon[8] = (pf_recon)ps_codec->s_func_selector.ihevc_chroma_recon_32x32_fptr;
 
     /* Init itrans_recon_dc function array */
     ps_codec->apf_itrans_recon_dc[0] = (pf_itrans_recon_dc)ps_codec->s_func_selector.ihevcd_itrans_recon_dc_luma_fptr;
     ps_codec->apf_itrans_recon_dc[1] = (pf_itrans_recon_dc)ps_codec->s_func_selector.ihevcd_itrans_recon_dc_chroma_fptr;
-
-    ps_codec->apf_itrans_res_dc = (pf_itrans_res_dc)ps_codec->s_func_selector.ihevcd_itrans_res_dc_fptr;
 
     /* Init sao function array */
     ps_codec->apf_sao_luma[0] = (pf_sao_luma)ps_codec->s_func_selector.ihevc_sao_edge_offset_class0_fptr;
@@ -1385,8 +1361,10 @@ WORD32 ihevcd_allocate_static_bufs(iv_obj_t **pps_codec_obj,
     ps_codec->pv_pic_buf_base = (UWORD8 *)pv_buf;
 
     /* TO hold scratch buffers needed for each SAO context */
-    size = 4 * MAX_CTB_SIZE * MAX_CTB_SIZE + 8 * MAX_CTB_SIZE * MAX_CTB_SIZE;
+    size = 4 * MAX_CTB_SIZE * MAX_CTB_SIZE;
 
+    /* 2 temporary buffers*/
+    size *= 2;
     size *= MAX_PROCESS_THREADS;
 
     pu1_buf = pf_aligned_alloc(pv_mem_ctxt, 128, size);
@@ -1399,7 +1377,7 @@ WORD32 ihevcd_allocate_static_bufs(iv_obj_t **pps_codec_obj,
         pu1_buf += 4 * MAX_CTB_SIZE * MAX_CTB_SIZE * sizeof(UWORD8);
 
         ps_codec->as_process[i].s_sao_ctxt.pu1_tmp_buf_chroma = (UWORD8 *)pu1_buf;
-        pu1_buf += 8 * MAX_CTB_SIZE * MAX_CTB_SIZE * sizeof(UWORD8);
+        pu1_buf += 4 * MAX_CTB_SIZE * MAX_CTB_SIZE * sizeof(UWORD8);
     }
 
     /* Allocate intra pred modes buffer */
@@ -1414,31 +1392,19 @@ WORD32 ihevcd_allocate_static_bufs(iv_obj_t **pps_codec_obj,
 
     {
         WORD32 inter_pred_tmp_buf_size, ntaps_luma;
-#ifdef ENABLE_MAIN_REXT_PROFILE
-        WORD32 res_buf_size;
-#endif
         WORD32 pic_pu_idx_map_size;
 
         /* Max inter pred size */
         ntaps_luma = 8;
-        // For yuv 4:4:4 chroma the inter pred buffer size for one CTB will be double of luma
-        inter_pred_tmp_buf_size = sizeof(WORD16) * (MAX_CTB_SIZE + ntaps_luma) * MAX_CTB_SIZE * 2;
+        inter_pred_tmp_buf_size = sizeof(WORD16) * (MAX_CTB_SIZE + ntaps_luma) * MAX_CTB_SIZE;
 
         inter_pred_tmp_buf_size = ALIGN64(inter_pred_tmp_buf_size);
-
-#ifdef ENABLE_MAIN_REXT_PROFILE
-        res_buf_size = sizeof(WORD16) * (MAX_TU_SIZE * MAX_TU_SIZE);
-        res_buf_size = ALIGN64(res_buf_size);
-#endif
 
         /* To hold pu_index w.r.t. frame level pu_t array for a CTB */
         pic_pu_idx_map_size = sizeof(WORD32) * (18 * 18);
         pic_pu_idx_map_size = ALIGN64(pic_pu_idx_map_size);
 
         size =  inter_pred_tmp_buf_size * 2;
-#ifdef ENABLE_MAIN_REXT_PROFILE
-        size += (res_buf_size * 4);
-#endif
         size += pic_pu_idx_map_size;
         size *= MAX_PROCESS_THREADS;
 
@@ -1453,17 +1419,6 @@ WORD32 ihevcd_allocate_static_bufs(iv_obj_t **pps_codec_obj,
 
             ps_codec->as_process[i].pi2_inter_pred_tmp_buf2 = (WORD16 *)pu1_buf;
             pu1_buf += inter_pred_tmp_buf_size;
-
-#ifdef ENABLE_MAIN_REXT_PROFILE
-            ps_codec->as_process[i].pi2_res_luma_buf = (WORD16 *)pu1_buf;
-            pu1_buf += res_buf_size;
-
-            ps_codec->as_process[i].pi2_res_chroma_buf = (WORD16 *)pu1_buf;
-            pu1_buf += res_buf_size;
-
-            ps_codec->as_process[i].pi2_invscan_out_subtu = (WORD16 *)pu1_buf;
-            pu1_buf += (res_buf_size * 2);
-#endif
 
             /* Inverse transform intermediate and inverse scan output buffers reuse inter pred scratch buffers */
             ps_codec->as_process[i].pi2_itrans_intrmd_buf =
@@ -1814,65 +1769,41 @@ WORD32 ihevcd_allocate_dynamic_bufs(codec_t *ps_codec)
     memset(ps_codec->as_process[0].pu4_pic_pu_idx_top, 0, sizeof(UWORD32) * (wd / 4 + 1));
 
     {
-        sps_t *ps_sps = (ps_codec->s_parse.ps_sps_base + ps_codec->i4_sps_id);
-        WORD32 chroma_pixel_strd = 2;
-        WORD32 h_samp_factor = (CHROMA_FMT_IDC_YUV444 == ps_sps->i1_chroma_format_idc) ? 1 : 2;
-        WORD32 v_samp_factor = (CHROMA_FMT_IDC_YUV420 == ps_sps->i1_chroma_format_idc) ? 2 : 1;
-
         /* To hold SAO left buffer for luma */
         size  = sizeof(UWORD8) * (MAX(ht, wd));
 
         /* To hold SAO left buffer for chroma */
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
-        {
-            size += sizeof(UWORD8) * (MAX(ht, wd)) * (chroma_pixel_strd / v_samp_factor);
-        }
+        size += sizeof(UWORD8) * (MAX(ht, wd));
 
         /* To hold SAO top buffer for luma */
         size += sizeof(UWORD8) * wd;
 
         /* To hold SAO top buffer for chroma */
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
-        {
-            size += sizeof(UWORD8) * wd * (chroma_pixel_strd / h_samp_factor);
-        }
+        size += sizeof(UWORD8) * wd;
 
         /* To hold SAO top left luma pixel value for last output ctb in a row*/
         size += sizeof(UWORD8) * max_ctb_rows;
 
         /* To hold SAO top left chroma pixel value last output ctb in a row*/
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
-        {
-            size += sizeof(UWORD8) * max_ctb_rows * 2;
-        }
+        size += sizeof(UWORD8) * max_ctb_rows * 2;
 
         /* To hold SAO top left pixel luma for current ctb - column array*/
         size += sizeof(UWORD8) * max_ctb_rows;
 
         /* To hold SAO top left pixel chroma for current ctb-column array*/
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
-        {
-            size += sizeof(UWORD8) * max_ctb_rows * 2;
-        }
+        size += sizeof(UWORD8) * max_ctb_rows * 2;
 
         /* To hold SAO top right pixel luma pixel value last output ctb in a row*/
         size += sizeof(UWORD8) * max_ctb_cols;
 
         /* To hold SAO top right pixel chroma pixel value last output ctb in a row*/
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
-        {
-            size += sizeof(UWORD8) * max_ctb_cols * 2;
-        }
+        size += sizeof(UWORD8) * max_ctb_cols * 2;
 
         /*To hold SAO botton bottom left pixels for luma*/
         size += sizeof(UWORD8) * max_ctb_rows;
 
-        /*To hold SAO botton bottom left pixels for chroma*/
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
-        {
-            size += sizeof(UWORD8) * max_ctb_rows * 2;
-        }
-
+        /*To hold SAO botton bottom left pixels for luma*/
+        size += sizeof(UWORD8) * max_ctb_rows * 2;
         size = ALIGN64(size);
 
         pu1_buf = ps_codec->pf_aligned_alloc(pv_mem_ctxt, 128, size);
@@ -1886,16 +1817,12 @@ WORD32 ihevcd_allocate_dynamic_bufs(codec_t *ps_codec)
         ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_left_luma = (UWORD8 *)pu1_buf;
         pu1_buf += MAX(ht, wd);
 
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
+        for(i = 0; i < MAX_PROCESS_THREADS; i++)
         {
-            for(i = 0; i < MAX_PROCESS_THREADS; i++)
-            {
-                ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_left_chroma = (UWORD8 *)pu1_buf;
-            }
-            ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_left_chroma = (UWORD8 *)pu1_buf;
-            pu1_buf += MAX(ht, wd) * (chroma_pixel_strd / v_samp_factor);
+            ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_left_chroma = (UWORD8 *)pu1_buf;
         }
-
+        ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_left_chroma = (UWORD8 *)pu1_buf;
+        pu1_buf += MAX(ht, wd);
         for(i = 0; i < MAX_PROCESS_THREADS; i++)
         {
             ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_top_luma = (UWORD8 *)pu1_buf;
@@ -1903,16 +1830,12 @@ WORD32 ihevcd_allocate_dynamic_bufs(codec_t *ps_codec)
         ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_luma = (UWORD8 *)pu1_buf;
         pu1_buf += wd;
 
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
+        for(i = 0; i < MAX_PROCESS_THREADS; i++)
         {
-            for(i = 0; i < MAX_PROCESS_THREADS; i++)
-            {
-                ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_top_chroma = (UWORD8 *)pu1_buf;
-            }
-            ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_chroma = (UWORD8 *)pu1_buf;
-            pu1_buf += wd * (chroma_pixel_strd / h_samp_factor);
+            ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_top_chroma = (UWORD8 *)pu1_buf;
         }
-
+        ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_chroma = (UWORD8 *)pu1_buf;
+        pu1_buf += wd;
         for(i = 0; i < MAX_PROCESS_THREADS; i++)
         {
             ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_luma_top_left_ctb = (UWORD8 *)pu1_buf;
@@ -1920,15 +1843,12 @@ WORD32 ihevcd_allocate_dynamic_bufs(codec_t *ps_codec)
         ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_luma_top_left_ctb = (UWORD8 *)pu1_buf;
         pu1_buf += ht / MIN_CTB_SIZE;
 
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
+        for(i = 0; i < MAX_PROCESS_THREADS; i++)
         {
-            for(i = 0; i < MAX_PROCESS_THREADS; i++)
-            {
-                ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_chroma_top_left_ctb = (UWORD8 *)pu1_buf;
-            }
-            ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_chroma_top_left_ctb = (UWORD8 *)pu1_buf;
-            pu1_buf += (ht / MIN_CTB_SIZE) * 2;
+            ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_chroma_top_left_ctb = (UWORD8 *)pu1_buf;
         }
+        ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_chroma_top_left_ctb = (UWORD8 *)pu1_buf;
+        pu1_buf += (ht / MIN_CTB_SIZE) * 2;
 
         for(i = 0; i < MAX_PROCESS_THREADS; i++)
         {
@@ -1937,32 +1857,27 @@ WORD32 ihevcd_allocate_dynamic_bufs(codec_t *ps_codec)
         ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_left_luma_curr_ctb = (UWORD8 *)pu1_buf;
         pu1_buf += ht / MIN_CTB_SIZE;
 
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
+        for(i = 0; i < MAX_PROCESS_THREADS; i++)
         {
-            for(i = 0; i < MAX_PROCESS_THREADS; i++)
-            {
-                ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_top_left_chroma_curr_ctb = (UWORD8 *)pu1_buf;
-            }
-            ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_left_chroma_curr_ctb = (UWORD8 *)pu1_buf;
-            pu1_buf += (ht / MIN_CTB_SIZE) * 2;
+            ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_top_left_chroma_curr_ctb = (UWORD8 *)pu1_buf;
         }
+        ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_left_chroma_curr_ctb = (UWORD8 *)pu1_buf;
 
+        pu1_buf += (ht / MIN_CTB_SIZE) * 2;
         for(i = 0; i < MAX_PROCESS_THREADS; i++)
         {
             ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_top_left_luma_top_right = (UWORD8 *)pu1_buf;
         }
         ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_left_luma_top_right = (UWORD8 *)pu1_buf;
-        pu1_buf += wd / MIN_CTB_SIZE;
 
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
+        pu1_buf += wd / MIN_CTB_SIZE;
+        for(i = 0; i < MAX_PROCESS_THREADS; i++)
         {
-            for(i = 0; i < MAX_PROCESS_THREADS; i++)
-            {
-                ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_top_left_chroma_top_right = (UWORD8 *)pu1_buf;
-            }
-            ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_left_chroma_top_right = (UWORD8 *)pu1_buf;
-            pu1_buf += (wd / MIN_CTB_SIZE) * 2;
+            ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_top_left_chroma_top_right = (UWORD8 *)pu1_buf;
         }
+        ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_left_chroma_top_right = (UWORD8 *)pu1_buf;
+
+        pu1_buf += (wd / MIN_CTB_SIZE) * 2;
 
         /*Per CTB, Store 1 value for luma , 2 values for chroma*/
         for(i = 0; i < MAX_PROCESS_THREADS; i++)
@@ -1970,17 +1885,16 @@ WORD32 ihevcd_allocate_dynamic_bufs(codec_t *ps_codec)
             ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_top_left_luma_bot_left = (UWORD8 *)pu1_buf;
         }
         ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_left_luma_bot_left = (UWORD8 *)pu1_buf;
+
         pu1_buf += (ht / MIN_CTB_SIZE);
 
-        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
+        for(i = 0; i < MAX_PROCESS_THREADS; i++)
         {
-            for(i = 0; i < MAX_PROCESS_THREADS; i++)
-            {
-                ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_top_left_chroma_bot_left = (UWORD8 *)pu1_buf;
-            }
-            ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_left_chroma_bot_left = (UWORD8 *)pu1_buf;
-            pu1_buf += (ht / MIN_CTB_SIZE) * 2;
+            ps_codec->as_process[i].s_sao_ctxt.pu1_sao_src_top_left_chroma_bot_left = (UWORD8 *)pu1_buf;
         }
+        ps_codec->s_parse.s_sao_ctxt.pu1_sao_src_top_left_chroma_bot_left = (UWORD8 *)pu1_buf;
+
+        pu1_buf += (ht / MIN_CTB_SIZE) * 2;
     }
 
 
@@ -2119,38 +2033,20 @@ WORD32 ihevcd_allocate_dynamic_bufs(codec_t *ps_codec)
         ps_codec->as_process[i].s_sao_ctxt.ps_pic_sao = ps_codec->s_parse.ps_pic_sao;
     }
 
-    /* Only if (frame size * compression factor) is greater than MIN_BITSBUF_SIZE,
+    /* Only if width * height * 3 / 2 is greater than MIN_BITSBUF_SIZE,
     then allocate dynamic bistream buffer */
     ps_codec->pu1_bitsbuf_dynamic = NULL;
+    size = wd * ht;
+    if(size > MIN_BITSBUF_SIZE)
     {
-        sps_t *ps_sps = (ps_codec->s_parse.ps_sps_base + ps_codec->i4_sps_id);
-
-        if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV444)
-        {
-            size = wd * ht * 3;
-        }
-        else if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV422)
-        {
-            size = wd * ht * 2;
-        }
-        else
-        {
-            size = wd * ht;
-        }
-
-        if(size > MIN_BITSBUF_SIZE)
-        {
-            //Alloc extra for parse optimization
-            pv_buf = ps_codec->pf_aligned_alloc(pv_mem_ctxt, 128, size + 16);
-            RETURN_IF((NULL == pv_buf), IV_FAIL);
-
-            memset(pv_buf, 0, size + 16);
-            ps_codec->pu1_bitsbuf_dynamic = pv_buf;
-            ps_codec->u4_bitsbuf_size_dynamic = size;
-        }
+        pv_buf = ps_codec->pf_aligned_alloc(pv_mem_ctxt, 128, size + 16); //Alloc extra for parse optimization
+        RETURN_IF((NULL == pv_buf), IV_FAIL);
+        memset(pv_buf, 0, size + 16);
+        ps_codec->pu1_bitsbuf_dynamic = pv_buf;
+        ps_codec->u4_bitsbuf_size_dynamic = size;
     }
 
-    size = ihevcd_get_tu_data_size(ps_codec, wd * ht);
+    size = ihevcd_get_tu_data_size(wd * ht);
     pv_buf = ps_codec->pf_aligned_alloc(pv_mem_ctxt, 128, size);
     RETURN_IF((NULL == pv_buf), IV_FAIL);
     memset(pv_buf, 0, size);
@@ -2633,7 +2529,6 @@ WORD32 ihevcd_get_status(iv_obj_t *ps_codec_obj,
     WORD32 i;
     codec_t *ps_codec;
     WORD32 wd, ht;
-    WORD32 aligned_wd, aligned_ht;
     ivd_ctl_getstatus_op_t *ps_ctl_op = (ivd_ctl_getstatus_op_t *)pv_api_op;
 
     UNUSED(pv_api_ip);
@@ -2645,10 +2540,12 @@ WORD32 ihevcd_get_status(iv_obj_t *ps_codec_obj,
     ps_ctl_op->u4_min_num_in_bufs = MIN_IN_BUFS;
     if(ps_codec->e_chroma_fmt == IV_YUV_420P)
         ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_420;
-    else if(ps_codec->e_chroma_fmt == IV_YUV_444P)
-        ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_444;
-    else if(ps_codec->e_chroma_fmt == IV_YUV_422P)
-        ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_422;
+    else if(ps_codec->e_chroma_fmt == IV_YUV_422ILE)
+        ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_422ILE;
+    else if(ps_codec->e_chroma_fmt == IV_RGB_565)
+        ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_RGB565;
+    else if(ps_codec->e_chroma_fmt == IV_RGBA_8888)
+        ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_RGBA8888;
     else if((ps_codec->e_chroma_fmt == IV_YUV_420SP_UV)
                     || (ps_codec->e_chroma_fmt == IV_YUV_420SP_VU))
         ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_420SP;
@@ -2712,25 +2609,35 @@ WORD32 ihevcd_get_status(iv_obj_t *ps_codec_obj,
     }
 
     /*!*/
-    aligned_wd = ALIGN2(wd);
-    aligned_ht = ALIGN2(ht);
     if(ps_codec->e_chroma_fmt == IV_YUV_420P)
     {
         ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht);
-        ps_ctl_op->u4_min_out_buf_size[1] = (aligned_wd * aligned_ht) >> 2;
-        ps_ctl_op->u4_min_out_buf_size[2] = (aligned_wd * aligned_ht) >> 2;
+        ps_ctl_op->u4_min_out_buf_size[1] = (wd * ht) >> 2;
+        ps_ctl_op->u4_min_out_buf_size[2] = (wd * ht) >> 2;
     }
-    else if(ps_codec->e_chroma_fmt == IV_YUV_444P)
+    else if(ps_codec->e_chroma_fmt == IV_YUV_422ILE)
     {
-        ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht);
-        ps_ctl_op->u4_min_out_buf_size[1] = (wd * ht);
-        ps_ctl_op->u4_min_out_buf_size[2] = (wd * ht);
+        ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht) * 2;
+        ps_ctl_op->u4_min_out_buf_size[1] =
+                        ps_ctl_op->u4_min_out_buf_size[2] = 0;
+    }
+    else if(ps_codec->e_chroma_fmt == IV_RGB_565)
+    {
+        ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht) * 2;
+        ps_ctl_op->u4_min_out_buf_size[1] =
+                        ps_ctl_op->u4_min_out_buf_size[2] = 0;
+    }
+    else if(ps_codec->e_chroma_fmt == IV_RGBA_8888)
+    {
+        ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht) * 4;
+        ps_ctl_op->u4_min_out_buf_size[1] =
+                        ps_ctl_op->u4_min_out_buf_size[2] = 0;
     }
     else if((ps_codec->e_chroma_fmt == IV_YUV_420SP_UV)
                     || (ps_codec->e_chroma_fmt == IV_YUV_420SP_VU))
     {
         ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht);
-        ps_ctl_op->u4_min_out_buf_size[1] = (aligned_wd * aligned_ht) >> 1;
+        ps_ctl_op->u4_min_out_buf_size[1] = (wd * ht) >> 1;
         ps_ctl_op->u4_min_out_buf_size[2] = 0;
     }
     else if(ps_codec->e_chroma_fmt == IV_GRAY)
@@ -2738,12 +2645,6 @@ WORD32 ihevcd_get_status(iv_obj_t *ps_codec_obj,
         ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht);
         ps_ctl_op->u4_min_out_buf_size[1] = 0;
         ps_ctl_op->u4_min_out_buf_size[2] = 0;
-    }
-    else if(ps_codec->e_chroma_fmt == IV_YUV_422P)
-    {
-        ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht);
-        ps_ctl_op->u4_min_out_buf_size[1] = (aligned_wd * ht) >> 1;
-        ps_ctl_op->u4_min_out_buf_size[2] = (aligned_wd * ht) >> 1;
     }
     ps_ctl_op->u4_pic_ht = ht;
     ps_ctl_op->u4_pic_wd = wd;
@@ -2796,7 +2697,6 @@ WORD32 ihevcd_get_buf_info(iv_obj_t *ps_codec_obj,
     codec_t *ps_codec;
     UWORD32 i = 0;
     WORD32 wd, ht;
-    WORD32 aligned_wd, aligned_ht;
     ivd_ctl_getbufinfo_op_t *ps_ctl_op =
                     (ivd_ctl_getbufinfo_op_t *)pv_api_op;
 
@@ -2808,10 +2708,12 @@ WORD32 ihevcd_get_buf_info(iv_obj_t *ps_codec_obj,
     ps_ctl_op->u4_min_num_in_bufs = MIN_IN_BUFS;
     if(ps_codec->e_chroma_fmt == IV_YUV_420P)
         ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_420;
-    else if(ps_codec->e_chroma_fmt == IV_YUV_444P)
-        ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_444;
-    else if(ps_codec->e_chroma_fmt == IV_YUV_422P)
-        ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_422;
+    else if(ps_codec->e_chroma_fmt == IV_YUV_422ILE)
+        ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_422ILE;
+    else if(ps_codec->e_chroma_fmt == IV_RGB_565)
+        ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_RGB565;
+    else if(ps_codec->e_chroma_fmt == IV_RGBA_8888)
+        ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_RGBA8888;
     else if((ps_codec->e_chroma_fmt == IV_YUV_420SP_UV)
                     || (ps_codec->e_chroma_fmt == IV_YUV_420SP_VU))
         ps_ctl_op->u4_min_num_out_bufs = MIN_OUT_BUFS_420SP;
@@ -2825,25 +2727,7 @@ WORD32 ihevcd_get_buf_info(iv_obj_t *ps_codec_obj,
         wd = ALIGN64(ps_codec->i4_wd);
         ht = ALIGN64(ps_codec->i4_ht);
 
-        if(ps_codec->i4_sps_done)
-        {
-            sps_t *ps_sps = (ps_codec->s_parse.ps_sps_base + ps_codec->i4_sps_id);
-
-            if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV444)
-                ps_ctl_op->u4_min_in_buf_size[i] = MAX((wd * ht * 3), MIN_BITSBUF_SIZE);
-            if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV422)
-                ps_ctl_op->u4_min_in_buf_size[i] = MAX((wd * ht * 2), MIN_BITSBUF_SIZE);
-            else
-                ps_ctl_op->u4_min_in_buf_size[i] = MAX((wd * ht), MIN_BITSBUF_SIZE);
-        }
-        else
-        {
-#ifdef ENABLE_MAIN_REXT_PROFILE
-            ps_ctl_op->u4_min_in_buf_size[i] = MAX((wd * ht * 3), MIN_BITSBUF_SIZE);
-#else
-            ps_ctl_op->u4_min_in_buf_size[i] = MAX((wd * ht), MIN_BITSBUF_SIZE);
-#endif
-        }
+        ps_ctl_op->u4_min_in_buf_size[i] = MAX((wd * ht), MIN_BITSBUF_SIZE);
     }
 
     wd = 0;
@@ -2903,38 +2787,42 @@ WORD32 ihevcd_get_buf_info(iv_obj_t *ps_codec_obj,
     }
 
     /*!*/
-    aligned_wd = ALIGN2(wd);
-    aligned_ht = ALIGN2(ht);
     if(ps_codec->e_chroma_fmt == IV_YUV_420P)
     {
         ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht);
-        ps_ctl_op->u4_min_out_buf_size[1] = (aligned_wd * aligned_ht) >> 2;
-        ps_ctl_op->u4_min_out_buf_size[2] = (aligned_wd * aligned_ht) >> 2;
+        ps_ctl_op->u4_min_out_buf_size[1] = (wd * ht) >> 2;
+        ps_ctl_op->u4_min_out_buf_size[2] = (wd * ht) >> 2;
     }
-    else if(ps_codec->e_chroma_fmt == IV_YUV_444P)
+    else if(ps_codec->e_chroma_fmt == IV_YUV_422ILE)
     {
-        ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht);
-        ps_ctl_op->u4_min_out_buf_size[1] = (wd * ht);
-        ps_ctl_op->u4_min_out_buf_size[2] = (wd * ht);
+        ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht) * 2;
+        ps_ctl_op->u4_min_out_buf_size[1] =
+                        ps_ctl_op->u4_min_out_buf_size[2] = 0;
+    }
+    else if(ps_codec->e_chroma_fmt == IV_RGB_565)
+    {
+        ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht) * 2;
+        ps_ctl_op->u4_min_out_buf_size[1] =
+                        ps_ctl_op->u4_min_out_buf_size[2] = 0;
+    }
+    else if(ps_codec->e_chroma_fmt == IV_RGBA_8888)
+    {
+        ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht) * 4;
+        ps_ctl_op->u4_min_out_buf_size[1] =
+                        ps_ctl_op->u4_min_out_buf_size[2] = 0;
     }
     else if((ps_codec->e_chroma_fmt == IV_YUV_420SP_UV)
                     || (ps_codec->e_chroma_fmt == IV_YUV_420SP_VU))
     {
         ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht);
-        ps_ctl_op->u4_min_out_buf_size[1] = (aligned_wd * aligned_ht) >> 1;
+        ps_ctl_op->u4_min_out_buf_size[1] = (wd * ht) >> 1;
         ps_ctl_op->u4_min_out_buf_size[2] = 0;
     }
     else if(ps_codec->e_chroma_fmt == IV_GRAY)
     {
         ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht);
-        ps_ctl_op->u4_min_out_buf_size[1] = 0;
-        ps_ctl_op->u4_min_out_buf_size[2] = 0;
-    }
-    else if(ps_codec->e_chroma_fmt == IV_YUV_422P)
-    {
-        ps_ctl_op->u4_min_out_buf_size[0] = (wd * ht);
-        ps_ctl_op->u4_min_out_buf_size[1] = (aligned_wd * ht) >> 1;
-        ps_ctl_op->u4_min_out_buf_size[2] = (aligned_wd * ht) >> 1;
+        ps_ctl_op->u4_min_out_buf_size[1] =
+                        ps_ctl_op->u4_min_out_buf_size[2] = 0;
     }
     ps_codec->i4_num_disp_bufs = ps_ctl_op->u4_num_disp_bufs;
 
@@ -3022,17 +2910,6 @@ WORD32 ihevcd_set_params(iv_obj_t *ps_codec_obj,
         else
         {
             strd = 0;
-            s_ctl_dynparams_op->u4_error_code |= (1 << IVD_UNSUPPORTEDPARAM);
-            s_ctl_dynparams_op->u4_error_code |= IHEVCD_INVALID_DISP_STRD;
-            ret = IV_FAIL;
-        }
-    }
-
-    // output stride needs to be even for all formats other than 400 and 444
-    if(ps_codec->e_chroma_fmt != IV_GRAY && ps_codec->e_chroma_fmt != IV_YUV_444P)
-    {
-        if(strd & 1)
-        {
             s_ctl_dynparams_op->u4_error_code |= (1 << IVD_UNSUPPORTEDPARAM);
             s_ctl_dynparams_op->u4_error_code |= IHEVCD_INVALID_DISP_STRD;
             ret = IV_FAIL;
@@ -3312,12 +3189,18 @@ WORD32 ihevcd_get_frame_dimensions(iv_obj_t *ps_codec_obj,
     ps_op->u4_x_offset[0] = x_offset;
     ps_op->u4_y_offset[0] = y_offset;
 
-    ps_op->u4_disp_wd[1] = ps_op->u4_disp_wd[2] = ((ps_op->u4_disp_wd[0] + 1) >> 1);
-    ps_op->u4_disp_ht[1] = ps_op->u4_disp_ht[2] = ((ps_op->u4_disp_ht[0] + 1) >> 1);
-    ps_op->u4_buffer_wd[1] = ps_op->u4_buffer_wd[2] = ((ps_op->u4_buffer_wd[0] + 1) >> 1);
-    ps_op->u4_buffer_ht[1] = ps_op->u4_buffer_ht[2] = ((ps_op->u4_buffer_ht[0] + 1) >> 1);
-    ps_op->u4_x_offset[1] = ps_op->u4_x_offset[2] = (ps_op->u4_x_offset[0] >> 1);
-    ps_op->u4_y_offset[1] = ps_op->u4_y_offset[2] = (ps_op->u4_y_offset[0] >> 1);
+    ps_op->u4_disp_wd[1] = ps_op->u4_disp_wd[2] = ((ps_op->u4_disp_wd[0] + 1)
+                    >> 1);
+    ps_op->u4_disp_ht[1] = ps_op->u4_disp_ht[2] = ((ps_op->u4_disp_ht[0] + 1)
+                    >> 1);
+    ps_op->u4_buffer_wd[1] = ps_op->u4_buffer_wd[2] = (ps_op->u4_buffer_wd[0]
+                    >> 1);
+    ps_op->u4_buffer_ht[1] = ps_op->u4_buffer_ht[2] = (ps_op->u4_buffer_ht[0]
+                    >> 1);
+    ps_op->u4_x_offset[1] = ps_op->u4_x_offset[2] = (ps_op->u4_x_offset[0]
+                    >> 1);
+    ps_op->u4_y_offset[1] = ps_op->u4_y_offset[2] = (ps_op->u4_y_offset[0]
+                    >> 1);
 
     if((ps_codec->e_chroma_fmt == IV_YUV_420SP_UV)
                     || (ps_codec->e_chroma_fmt == IV_YUV_420SP_VU))
@@ -3332,21 +3215,6 @@ WORD32 ihevcd_get_frame_dimensions(iv_obj_t *ps_codec_obj,
         ps_op->u4_disp_wd[1] <<= 1;
         ps_op->u4_buffer_wd[1] <<= 1;
         ps_op->u4_x_offset[1] <<= 1;
-    }
-    else if(ps_codec->e_chroma_fmt == IV_YUV_444P)
-    {
-        ps_op->u4_disp_wd[1] = ps_op->u4_disp_wd[2] = ps_op->u4_disp_wd[0];
-        ps_op->u4_disp_ht[1] = ps_op->u4_disp_ht[2] = ps_op->u4_disp_ht[0];
-        ps_op->u4_buffer_wd[1] = ps_op->u4_buffer_wd[2] = ps_op->u4_buffer_wd[0];
-        ps_op->u4_buffer_ht[1] = ps_op->u4_buffer_ht[2] = ps_op->u4_buffer_ht[0];
-        ps_op->u4_x_offset[1] = ps_op->u4_x_offset[2] = ps_op->u4_x_offset[0];
-        ps_op->u4_y_offset[1] = ps_op->u4_y_offset[2] = ps_op->u4_y_offset[0];
-    }
-    else if(ps_codec->e_chroma_fmt == IV_YUV_422P)
-    {
-        ps_op->u4_disp_ht[1] = ps_op->u4_disp_ht[2] = ps_op->u4_disp_ht[0];
-        ps_op->u4_buffer_ht[1] = ps_op->u4_buffer_ht[2] = ps_op->u4_buffer_ht[0];
-        ps_op->u4_y_offset[1] = ps_op->u4_y_offset[2] = ps_op->u4_y_offset[0];
     }
     else if(ps_codec->e_chroma_fmt == IV_GRAY)
     {

@@ -52,7 +52,6 @@
 /*****************************************************************************/
 
 #include <assert.h>
-#include <string.h>
 #include "ihevc_typedefs.h"
 #include "ihevc_intra_pred.h"
 #include "ihevc_macros.h"
@@ -152,11 +151,11 @@ void ihevc_intra_pred_luma_ref_subst_all_avlble(UWORD8 *pu1_top_left,
             }
 //            if(top)
             {
-                memcpy(&pu1_dst[two_nt + 1], pu1_top, nt);
+                ihevc_memcpy(&pu1_dst[two_nt + 1], pu1_top, nt);
             }
 //            if(tp_right)
             {
-                memcpy(&pu1_dst[two_nt + 1 + nt], pu1_top + nt, nt);
+                ihevc_memcpy(&pu1_dst[two_nt + 1 + nt], pu1_top + nt, nt);
             }
 
 
@@ -175,9 +174,9 @@ void ihevc_intra_pred_luma_ref_subst_all_avlble(UWORD8 *pu1_top_left,
             for(i = nt; i < two_nt; i++)
                 pu1_dst[two_nt - 1 - i] = pu1_left[i * src_strd];
 
-            memcpy(&pu1_dst[two_nt + 1], pu1_top, nt);
+            ihevc_memcpy_mul_8(&pu1_dst[two_nt + 1], pu1_top, nt);
 
-            memcpy(&pu1_dst[two_nt + 1 + nt], pu1_top + nt, nt);
+            ihevc_memcpy_mul_8(&pu1_dst[two_nt + 1 + nt], pu1_top + nt, nt);
         }
 
     }
@@ -247,7 +246,7 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
             }
             else
             {
-                memset(&pu1_dst[two_nt - 1 - (nt - 1)], 0, nt);
+                ihevc_memset(&pu1_dst[two_nt - 1 - (nt - 1)], 0, nt);
             }
 
 
@@ -258,26 +257,26 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
             }
             else
             {
-                memset(&pu1_dst[two_nt - 1 - (two_nt - 1)], 0, nt);
+                ihevc_memset(&pu1_dst[two_nt - 1 - (two_nt - 1)], 0, nt);
             }
 
 
             if(top)
             {
-                memcpy(&pu1_dst[two_nt + 1], pu1_top, nt);
+                ihevc_memcpy(&pu1_dst[two_nt + 1], pu1_top, nt);
             }
             else
             {
-                memset(&pu1_dst[two_nt + 1], 0, nt);
+                ihevc_memset(&pu1_dst[two_nt + 1], 0, nt);
             }
 
             if(tp_right)
             {
-                memcpy(&pu1_dst[two_nt + 1 + nt], pu1_top + nt, nt);
+                ihevc_memcpy(&pu1_dst[two_nt + 1 + nt], pu1_top + nt, nt);
             }
             else
             {
-                memset(&pu1_dst[two_nt + 1 + nt], 0, nt);
+                ihevc_memset(&pu1_dst[two_nt + 1 + nt], 0, nt);
             }
             next = 1;
 
@@ -317,7 +316,7 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
             /* If left is Unavailable, copy the last bottom-left value */
             if(left == 0)
             {
-                memset(&pu1_dst[nt], pu1_dst[nt - 1], nt);
+                ihevc_memset(&pu1_dst[nt], pu1_dst[nt - 1], nt);
 
             }
             /* If top-left is Unavailable, copy the last left value */
@@ -326,12 +325,12 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
             /* If top is Unavailable, copy the last top-left value */
             if(top == 0)
             {
-                memset(&pu1_dst[two_nt + 1], pu1_dst[two_nt], nt);
+                ihevc_memset(&pu1_dst[two_nt + 1], pu1_dst[two_nt], nt);
             }
             /* If to right is Unavailable, copy the last top value */
             if(tp_right == 0)
             {
-                memset(&pu1_dst[three_nt + 1], pu1_dst[three_nt], nt);
+                ihevc_memset(&pu1_dst[three_nt + 1], pu1_dst[three_nt], nt);
 
             }
         }
@@ -357,7 +356,7 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
             }
             else
             {
-                memset(&pu1_dst[two_nt - 1 - (nt - 1)], 0, nt);
+                ihevc_memset_mul_8(&pu1_dst[two_nt - 1 - (nt - 1)], 0, nt);
             }
 
             /* Bottom - left availability is checked for every 8x8 TU position and set accordingly */
@@ -369,7 +368,7 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
                 }
                 else
                 {
-                    memset(&pu1_dst[nt - 8], 0, 8);
+                    ihevc_memset_mul_8(&pu1_dst[nt - 8], 0, 8);
                 }
 
                 if(nbr_flags & 0x4)
@@ -379,26 +378,26 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
                 }
                 else
                 {
-                    memset(&pu1_dst[0], 0, 8);
+                    ihevc_memset_mul_8(&pu1_dst[0], 0, 8);
                 }
             }
 
             if(nbr_flags & 0x300)
             {
-                memcpy(&pu1_dst[two_nt + 1], pu1_top, nt);
+                ihevc_memcpy_mul_8(&pu1_dst[two_nt + 1], pu1_top, nt);
             }
             else
             {
-                memset(&pu1_dst[two_nt + 1], 0, nt);
+                ihevc_memset_mul_8(&pu1_dst[two_nt + 1], 0, nt);
             }
 
             if(nbr_flags & 0x3000)
             {
-                memcpy(&pu1_dst[two_nt + 1 + nt], pu1_top + nt, nt);
+                ihevc_memcpy_mul_8(&pu1_dst[two_nt + 1 + nt], pu1_top + nt, nt);
             }
             else
             {
-                memset(&pu1_dst[two_nt + 1 + nt], 0, nt);
+                ihevc_memset_mul_8(&pu1_dst[two_nt + 1 + nt], 0, nt);
             }
             /* compute trailing zeors based on nbr_flag for substitution process of below left see section .*/
             /* as each bit in nbr flags corresponds to 8 pels for bot_left, left, top and topright but 1 pel for topleft */
@@ -453,7 +452,7 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
                     {
                         /* 8 pel substitution (other than TL) */
                         pu1_ref = pu1_dst[nbr_id_from_bl - 1];
-                        memset(pu1_dst + nbr_id_from_bl, pu1_ref, 8);
+                        ihevc_memset_mul_8(pu1_dst + nbr_id_from_bl, pu1_ref, 8);
 
 
                     }
@@ -480,7 +479,7 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
             }
             else
             {
-                memset(&pu1_dst[two_nt - 1 - (nt - 1)], 0, nt);
+                ihevc_memset_mul_8(&pu1_dst[two_nt - 1 - (nt - 1)], 0, nt);
             }
 
             /* Bottom - left availability is checked for every 8x8 TU position and set accordingly */
@@ -492,7 +491,7 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
                 }
                 else
                 {
-                    memset(&pu1_dst[24], 0, 8);
+                    ihevc_memset_mul_8(&pu1_dst[24], 0, 8);
                 }
 
                 if(nbr_flags & 0x4)
@@ -502,7 +501,7 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
                 }
                 else
                 {
-                    memset(&pu1_dst[16], 0, 8);
+                    ihevc_memset_mul_8(&pu1_dst[16], 0, 8);
                 }
 
                 if(nbr_flags & 0x2)
@@ -512,7 +511,7 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
                 }
                 else
                 {
-                    memset(&pu1_dst[8], 0, 8);
+                    ihevc_memset_mul_8(&pu1_dst[8], 0, 8);
                 }
 
                 if(nbr_flags & 0x1)
@@ -522,27 +521,27 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
                 }
                 else
                 {
-                    memset(&pu1_dst[0], 0, 8);
+                    ihevc_memset_mul_8(&pu1_dst[0], 0, 8);
                 }
             }
 
 
             if(nbr_flags & 0xF00)
             {
-                memcpy(&pu1_dst[two_nt + 1], pu1_top, nt);
+                ihevc_memcpy_mul_8(&pu1_dst[two_nt + 1], pu1_top, nt);
             }
             else
             {
-                memset(&pu1_dst[two_nt + 1], 0, nt);
+                ihevc_memset_mul_8(&pu1_dst[two_nt + 1], 0, nt);
             }
 
             if(nbr_flags & 0xF000)
             {
-                memcpy(&pu1_dst[two_nt + 1 + nt], pu1_top + nt, nt);
+                ihevc_memcpy_mul_8(&pu1_dst[two_nt + 1 + nt], pu1_top + nt, nt);
             }
             else
             {
-                memset(&pu1_dst[two_nt + 1 + nt], 0, nt);
+                ihevc_memset_mul_8(&pu1_dst[two_nt + 1 + nt], 0, nt);
             }
             /* compute trailing ones based on mbr_flag for substitution process of below left see section .*/
             /* as each bit in nbr flags corresponds to 8 pels for bot_left, left, top and topright but 1 pel for topleft */
@@ -592,7 +591,7 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
                     {
                         /* 8 pel substitution (other than TL) */
                         pu1_ref = pu1_dst[nbr_id_from_bl - 1];
-                        memset(&pu1_dst[nbr_id_from_bl], pu1_ref, 8);
+                        ihevc_memset_mul_8(&pu1_dst[nbr_id_from_bl], pu1_ref, 8);
 
                     }
 
@@ -628,11 +627,6 @@ void ihevc_intra_pred_luma_ref_substitution(UWORD8 *pu1_top_left,
 * @param[in] mode
 *  integer intraprediction mode
 *
-* @param[in] intra_smoothing_flags
-*  integer bit 3 indicates if intra smoothing is enabled/disabled
-*          unconditionally. this is applicable to frext profiles only
-*          bit 0 indicates strong intra smoothing enabled/disabled
-*
 * @returns
 *
 * @remarks
@@ -646,7 +640,7 @@ void ihevc_intra_pred_ref_filtering(UWORD8 *pu1_src,
                                     WORD32 nt,
                                     UWORD8 *pu1_dst,
                                     WORD32 mode,
-                                    WORD32 intra_smoothing_flags)
+                                    WORD32 strong_intra_smoothing_enable_flag)
 {
     WORD32 filter_flag;
     WORD32 i; /* Generic indexing variable */
@@ -657,11 +651,9 @@ void ihevc_intra_pred_ref_filtering(UWORD8 *pu1_src,
     WORD32 abs_cond_top_flag = 0;
     /*WORD32 dc_val = 1 << (BIT_DEPTH - 5);*/
     WORD32 dc_val = 1 << (8 - 5);
-    WORD32 intra_smoothing_disabled = (intra_smoothing_flags >> 3);
-    WORD32 strong_intra_smoothing_enable_flag = intra_smoothing_flags & 1;
+    //WORD32 strong_intra_smoothing_enable_flag  = 1;
 
-    filter_flag = intra_smoothing_disabled ?
-                    0 : (gau1_intra_pred_ref_filter[mode] & (1 << (CTZ(nt) - 2)));
+    filter_flag = gau1_intra_pred_ref_filter[mode] & (1 << (CTZ(nt) - 2));
     if(0 == filter_flag)
     {
         if(pu1_src == pu1_dst)
@@ -951,8 +943,8 @@ void ihevc_intra_pred_luma_dc(UWORD8 *pu1_ref,
 * @param[in] nt
 *  integer Transform Block size
 *
-* @param[in] disable_boundary_filter
-*  disable boundary filtering
+* @param[in] mode
+*  integer intraprediction mode
 *
 * @returns
 *
@@ -968,16 +960,17 @@ void ihevc_intra_pred_luma_horz(UWORD8 *pu1_ref,
                                 UWORD8 *pu1_dst,
                                 WORD32 dst_strd,
                                 WORD32 nt,
-                                WORD32 disable_boundary_filter)
+                                WORD32 mode)
 {
 
     WORD32 row, col;
     WORD32 two_nt;
     WORD16 s2_predpixel;
+    UNUSED(mode);
     UNUSED(src_strd);
     two_nt = 2 * nt;
 
-    if(nt == 32 || disable_boundary_filter)
+    if(nt == 32)
     {
         for(row = 0; row < nt; row++)
             for(col = 0; col < nt; col++)
@@ -1030,8 +1023,8 @@ void ihevc_intra_pred_luma_horz(UWORD8 *pu1_ref,
 * @param[in] nt
 *  integer Transform Block size
 *
-* @param[in] disable_boundary_filter
-*  disable boundary filtering
+* @param[in] mode
+*  integer intraprediction mode
 *
 * @returns
 *
@@ -1047,14 +1040,15 @@ void ihevc_intra_pred_luma_ver(UWORD8 *pu1_ref,
                                UWORD8 *pu1_dst,
                                WORD32 dst_strd,
                                WORD32 nt,
-                               WORD32 disable_boundary_filter)
+                               WORD32 mode)
 {
     WORD32 row, col;
     WORD16 s2_predpixel;
     WORD32 two_nt = 2 * nt;
+    UNUSED(mode);
     UNUSED(src_strd);
 
-    if(nt == 32 || disable_boundary_filter)
+    if(nt == 32)
     {
         /* Replication to next columns*/
         for(row = 0; row < nt; row++)

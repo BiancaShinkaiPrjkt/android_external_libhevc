@@ -77,7 +77,449 @@
 
 #define SAO_SHIFT_CTB    8
 
+/**
+ * SAO at CTB level is implemented for a shifted CTB(8 pixels in x and y directions)
+ */
+void ihevcd_sao_ctb(sao_ctxt_t *ps_sao_ctxt)
+{
+    codec_t *ps_codec = ps_sao_ctxt->ps_codec;
+    UWORD8 *pu1_src_luma;
+    UWORD8 *pu1_src_chroma;
+    WORD32 src_strd;
+    WORD32 ctb_size;
+    WORD32 log2_ctb_size;
+    sps_t *ps_sps;
+    sao_t *ps_sao;
+    WORD32 row, col;
+    UWORD8 au1_avail_luma[8];
+    UWORD8 au1_avail_chroma[8];
+    WORD32 i;
+    UWORD8 *pu1_src_top_luma;
+    UWORD8 *pu1_src_top_chroma;
+    UWORD8 *pu1_src_left_luma;
+    UWORD8 *pu1_src_left_chroma;
+    UWORD8 au1_src_top_right[2];
+    UWORD8 au1_src_bot_left[2];
+    UWORD8 *pu1_no_loop_filter_flag;
+    WORD32 loop_filter_strd;
 
+    /* Only first 5 values are used, but arrays are large
+     enough so that SIMD functions can read 64 bits at a time */
+    WORD8 ai1_offset_y[8] = {0};
+    WORD8 ai1_offset_cb[8] = {0};
+    WORD8 ai1_offset_cr[8] = {0};
+
+    PROFILE_DISABLE_SAO();
+
+    ps_sps = ps_sao_ctxt->ps_sps;
+    log2_ctb_size = ps_sps->i1_log2_ctb_size;
+    ctb_size = (1 << log2_ctb_size);
+    src_strd = ps_sao_ctxt->ps_codec->i4_strd;
+    pu1_src_luma = ps_sao_ctxt->pu1_cur_pic_luma + ((ps_sao_ctxt->i4_ctb_x + ps_sao_ctxt->i4_ctb_y * ps_sao_ctxt->ps_codec->i4_strd) << (log2_ctb_size));
+    pu1_src_chroma = ps_sao_ctxt->pu1_cur_pic_chroma + ((ps_sao_ctxt->i4_ctb_x + ps_sao_ctxt->i4_ctb_y * ps_sao_ctxt->ps_codec->i4_strd / 2) << (log2_ctb_size));
+
+    ps_sao = ps_sao_ctxt->ps_pic_sao + ps_sao_ctxt->i4_ctb_x + ps_sao_ctxt->i4_ctb_y * ps_sps->i2_pic_wd_in_ctb;
+    loop_filter_strd =  (ps_sps->i2_pic_width_in_luma_samples + 63) / 64;
+
+    /* Current CTB */
+    {
+        WORD32 sao_wd_luma;
+        WORD32 sao_wd_chroma;
+        WORD32 sao_ht_luma;
+        WORD32 sao_ht_chroma;
+
+        WORD32 remaining_rows;
+        WORD32 remaining_cols;
+
+        remaining_cols = ps_sps->i2_pic_width_in_luma_samples - (ps_sao_ctxt->i4_ctb_x << log2_ctb_size);
+        sao_wd_luma = MIN(ctb_size, remaining_cols);
+        sao_wd_chroma = MIN(ctb_size, remaining_cols);
+
+        remaining_rows = ps_sps->i2_pic_height_in_luma_samples - (ps_sao_ctxt->i4_ctb_y << log2_ctb_size);
+        sao_ht_luma = MIN(ctb_size, remaining_rows);
+        sao_ht_chroma = MIN(ctb_size, remaining_rows) / 2;
+
+        pu1_src_top_luma = ps_sao_ctxt->pu1_sao_src_top_luma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size);
+        pu1_src_top_chroma = ps_sao_ctxt->pu1_sao_src_top_chroma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size);
+        pu1_src_left_luma = ps_sao_ctxt->pu1_sao_src_left_luma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size);
+        pu1_src_left_chroma = ps_sao_ctxt->pu1_sao_src_left_chroma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size);
+
+        pu1_no_loop_filter_flag = ps_sao_ctxt->pu1_pic_no_loop_filter_flag +
+                        ((ps_sao_ctxt->i4_ctb_y * ctb_size) / 8) * loop_filter_strd +
+                        ((ps_sao_ctxt->i4_ctb_x * ctb_size) / 64);
+
+        ai1_offset_y[1] = ps_sao->b4_y_offset_1;
+        ai1_offset_y[2] = ps_sao->b4_y_offset_2;
+        ai1_offset_y[3] = ps_sao->b4_y_offset_3;
+        ai1_offset_y[4] = ps_sao->b4_y_offset_4;
+
+        ai1_offset_cb[1] = ps_sao->b4_cb_offset_1;
+        ai1_offset_cb[2] = ps_sao->b4_cb_offset_2;
+        ai1_offset_cb[3] = ps_sao->b4_cb_offset_3;
+        ai1_offset_cb[4] = ps_sao->b4_cb_offset_4;
+
+        ai1_offset_cr[1] = ps_sao->b4_cr_offset_1;
+        ai1_offset_cr[2] = ps_sao->b4_cr_offset_2;
+        ai1_offset_cr[3] = ps_sao->b4_cr_offset_3;
+        ai1_offset_cr[4] = ps_sao->b4_cr_offset_4;
+
+        for(i = 0; i < 8; i++)
+        {
+            au1_avail_luma[i] = 255;
+            au1_avail_chroma[i] = 255;
+        }
+
+
+        if(0 == ps_sao_ctxt->i4_ctb_x)
+        {
+            au1_avail_luma[0] = 0;
+            au1_avail_luma[4] = 0;
+            au1_avail_luma[6] = 0;
+
+            au1_avail_chroma[0] = 0;
+            au1_avail_chroma[4] = 0;
+            au1_avail_chroma[6] = 0;
+        }
+
+        if(ps_sps->i2_pic_wd_in_ctb - 1 == ps_sao_ctxt->i4_ctb_x)
+        {
+            au1_avail_luma[1] = 0;
+            au1_avail_luma[5] = 0;
+            au1_avail_luma[7] = 0;
+
+            au1_avail_chroma[1] = 0;
+            au1_avail_chroma[5] = 0;
+            au1_avail_chroma[7] = 0;
+        }
+
+        if(0 == ps_sao_ctxt->i4_ctb_y)
+        {
+            au1_avail_luma[2] = 0;
+            au1_avail_luma[4] = 0;
+            au1_avail_luma[5] = 0;
+
+            au1_avail_chroma[2] = 0;
+            au1_avail_chroma[4] = 0;
+            au1_avail_chroma[5] = 0;
+        }
+
+        if(ps_sps->i2_pic_ht_in_ctb - 1 == ps_sao_ctxt->i4_ctb_y)
+        {
+            au1_avail_luma[3] = 0;
+            au1_avail_luma[6] = 0;
+            au1_avail_luma[7] = 0;
+
+            au1_avail_chroma[3] = 0;
+            au1_avail_chroma[6] = 0;
+            au1_avail_chroma[7] = 0;
+        }
+
+
+        if(0 == ps_sao->b3_y_type_idx)
+        {
+            /* Update left, top and top-left */
+            for(row = 0; row < sao_ht_luma; row++)
+            {
+                pu1_src_left_luma[row] = pu1_src_luma[row * src_strd + (sao_wd_luma - 1)];
+            }
+            ps_sao_ctxt->pu1_sao_src_top_left_luma_curr_ctb[0] = pu1_src_top_luma[sao_wd_luma - 1];
+
+            ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
+
+        }
+        else
+        {
+            UWORD8 au1_src_copy[(MAX_CTB_SIZE + 2) * (MAX_CTB_SIZE + 2)];
+            UWORD8 *pu1_src_copy = au1_src_copy + (MAX_CTB_SIZE + 2) + 1;
+            WORD32 tmp_strd = MAX_CTB_SIZE + 2;
+            WORD32 no_loop_filter_enabled = 0;
+
+            /* Check the loop filter flags and copy the original values for back up */
+            {
+                UWORD32 u4_no_loop_filter_flag;
+                WORD32 min_cu = 8;
+                UWORD8 *pu1_src_tmp = pu1_src_luma;
+
+                for(i = 0; i < (sao_ht_luma + min_cu - 1) / min_cu; i++)
+                {
+                    u4_no_loop_filter_flag = (*(UWORD32 *)(pu1_no_loop_filter_flag + i * loop_filter_strd)) >>
+                                    ((((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) - sao_wd_luma) / 8) % 8);
+                    u4_no_loop_filter_flag &= (1 << ((sao_wd_luma + (min_cu - 1)) / min_cu)) - 1;
+
+                    if(u4_no_loop_filter_flag)
+                    {
+                        WORD32 tmp_wd = sao_wd_luma;
+                        no_loop_filter_enabled = 1;
+                        while(tmp_wd > 0)
+                        {
+                            if(CTZ(u4_no_loop_filter_flag))
+                            {
+                                u4_no_loop_filter_flag  >>= (CTZ(u4_no_loop_filter_flag));
+                                pu1_src_tmp += MIN((WORD32)CTZ(u4_no_loop_filter_flag), tmp_wd);
+                                pu1_src_copy += MIN((WORD32)CTZ(u4_no_loop_filter_flag), tmp_wd);
+                                tmp_wd -= CTZ(u4_no_loop_filter_flag) * min_cu;
+                            }
+                            else
+                            {
+                                for(row = 0; row < MIN(min_cu, sao_ht_luma - (i - 1) * min_cu); row++)
+                                {
+                                    for(col = 0; col < MIN((WORD32)CTZ(~u4_no_loop_filter_flag) * min_cu, tmp_wd); col++)
+                                    {
+                                        pu1_src_copy[row * src_strd + col] = pu1_src_tmp[row * tmp_strd + col];
+                                    }
+                                }
+
+                                u4_no_loop_filter_flag  >>= (CTZ(~u4_no_loop_filter_flag));
+                                pu1_src_tmp += MIN((WORD32)CTZ(~u4_no_loop_filter_flag), tmp_wd);
+                                pu1_src_copy += MIN((WORD32)CTZ(~u4_no_loop_filter_flag), tmp_wd);
+                                tmp_wd -= (WORD32)(CTZ(~u4_no_loop_filter_flag) * min_cu);
+                            }
+                        }
+
+                        pu1_src_tmp -= sao_wd_luma;
+                    }
+
+                    pu1_src_tmp += min_cu * src_strd;
+                    pu1_src_copy += min_cu * tmp_strd;
+                }
+            }
+
+            if(1 == ps_sao->b3_y_type_idx)
+            {
+                ps_codec->s_func_selector.ihevc_sao_band_offset_luma_fptr(pu1_src_luma,
+                                                                          src_strd,
+                                                                          pu1_src_left_luma,
+                                                                          pu1_src_top_luma,
+                                                                          ps_sao_ctxt->pu1_sao_src_top_left_luma_curr_ctb,
+                                                                          ps_sao->b5_y_band_pos,
+                                                                          ai1_offset_y,
+                                                                          sao_wd_luma,
+                                                                          sao_ht_luma);
+            }
+            else // if(2 <= ps_sao->b3_y_type_idx)
+            {
+                au1_src_top_right[0] = pu1_src_top_luma[sao_wd_luma];
+                au1_src_bot_left[0] = pu1_src_luma[sao_ht_luma * src_strd - 1];
+                ps_codec->apf_sao_luma[ps_sao->b3_y_type_idx - 2](pu1_src_luma,
+                                                                  src_strd,
+                                                                  pu1_src_left_luma,
+                                                                  pu1_src_top_luma,
+                                                                  ps_sao_ctxt->pu1_sao_src_top_left_luma_curr_ctb,
+                                                                  au1_src_top_right,
+                                                                  au1_src_bot_left,
+                                                                  au1_avail_luma,
+                                                                  ai1_offset_y,
+                                                                  sao_wd_luma,
+                                                                  sao_ht_luma);
+            }
+
+            /* Check the loop filter flags and copy the original values back if they are set */
+            if(no_loop_filter_enabled)
+            {
+                UWORD32 u4_no_loop_filter_flag;
+                WORD32 min_cu = 8;
+                UWORD8 *pu1_src_tmp = pu1_src_luma;
+
+                for(i = 0; i < (sao_ht_luma + min_cu - 1) / min_cu; i++)
+                {
+                    u4_no_loop_filter_flag = (*(UWORD32 *)(pu1_no_loop_filter_flag + i * loop_filter_strd)) >> ((((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) - sao_wd_luma) / 8) % 8);
+                    u4_no_loop_filter_flag &= (1 << ((sao_wd_luma + (min_cu - 1)) / min_cu)) - 1;
+
+                    if(u4_no_loop_filter_flag)
+                    {
+                        WORD32 tmp_wd = sao_wd_luma;
+                        while(tmp_wd > 0)
+                        {
+                            if(CTZ(u4_no_loop_filter_flag))
+                            {
+                                u4_no_loop_filter_flag  >>= (CTZ(u4_no_loop_filter_flag));
+                                pu1_src_tmp += MIN((WORD32)CTZ(u4_no_loop_filter_flag), tmp_wd);
+                                pu1_src_copy += MIN((WORD32)CTZ(u4_no_loop_filter_flag), tmp_wd);
+                                tmp_wd -= (WORD32)(CTZ(u4_no_loop_filter_flag) * min_cu);
+                            }
+                            else
+                            {
+                                for(row = 0; row < MIN(min_cu, sao_ht_luma - (i - 1) * min_cu); row++)
+                                {
+                                    for(col = 0; col < MIN((WORD32)CTZ(~u4_no_loop_filter_flag) * min_cu, tmp_wd); col++)
+                                    {
+                                        pu1_src_tmp[row * src_strd + col] = pu1_src_copy[row * tmp_strd + col];
+                                    }
+                                }
+
+                                u4_no_loop_filter_flag  >>= (CTZ(~u4_no_loop_filter_flag));
+                                pu1_src_tmp += MIN((WORD32)CTZ(~u4_no_loop_filter_flag), tmp_wd);
+                                pu1_src_copy += MIN((WORD32)CTZ(~u4_no_loop_filter_flag), tmp_wd);
+                                tmp_wd -= (WORD32)(CTZ(~u4_no_loop_filter_flag) * min_cu);
+                            }
+                        }
+
+                        pu1_src_tmp -= sao_wd_luma;
+                    }
+
+                    pu1_src_tmp += min_cu * src_strd;
+                    pu1_src_copy += min_cu * tmp_strd;
+                }
+            }
+
+        }
+
+        if(0 == ps_sao->b3_cb_type_idx)
+        {
+            for(row = 0; row < sao_ht_chroma; row++)
+            {
+                pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 2)];
+                pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 1)];
+            }
+            ps_sao_ctxt->pu1_sao_src_top_left_chroma_curr_ctb[0] = pu1_src_top_chroma[sao_wd_chroma - 2];
+            ps_sao_ctxt->pu1_sao_src_top_left_chroma_curr_ctb[1] = pu1_src_top_chroma[sao_wd_chroma - 1];
+
+            ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * src_strd], sao_wd_chroma);
+        }
+        else
+        {
+            UWORD8 au1_src_copy[(MAX_CTB_SIZE + 4) * (MAX_CTB_SIZE + 2)];
+            UWORD8 *pu1_src_copy = au1_src_copy + (MAX_CTB_SIZE + 4) + 2;
+            WORD32 tmp_strd = MAX_CTB_SIZE + 4;
+            WORD32 no_loop_filter_enabled = 0;
+
+            /* Check the loop filter flags and copy the original values for back up */
+            {
+                UWORD32 u4_no_loop_filter_flag;
+                WORD32 min_cu = 4;
+                UWORD8 *pu1_src_tmp = pu1_src_chroma;
+
+                for(i = 0; i < (sao_ht_chroma + min_cu - 1) / min_cu; i++)
+                {
+                    u4_no_loop_filter_flag = (*(UWORD32 *)(pu1_no_loop_filter_flag + i * loop_filter_strd)) >> ((((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) - sao_wd_chroma) / 8) % 8);
+                    u4_no_loop_filter_flag &= (1 << ((sao_wd_chroma + (min_cu - 1)) / min_cu)) - 1;
+
+                    if(u4_no_loop_filter_flag)
+                    {
+                        WORD32 tmp_wd = sao_wd_chroma;
+                        no_loop_filter_enabled = 1;
+                        while(tmp_wd > 0)
+                        {
+                            if(CTZ(u4_no_loop_filter_flag))
+                            {
+                                u4_no_loop_filter_flag  >>= (CTZ(u4_no_loop_filter_flag));
+                                pu1_src_tmp += MIN((WORD32)CTZ(u4_no_loop_filter_flag), tmp_wd);
+                                pu1_src_copy += MIN((WORD32)CTZ(u4_no_loop_filter_flag), tmp_wd);
+                                tmp_wd -= (WORD32)(CTZ(u4_no_loop_filter_flag) * min_cu);
+                            }
+                            else
+                            {
+                                for(row = 0; row < MIN(min_cu, sao_ht_chroma - (i - 1) * min_cu); row++)
+                                {
+                                    for(col = 0; col < MIN((WORD32)CTZ(~u4_no_loop_filter_flag) * min_cu, tmp_wd); col++)
+                                    {
+                                        pu1_src_copy[row * src_strd + col] = pu1_src_tmp[row * tmp_strd + col];
+                                    }
+                                }
+
+                                u4_no_loop_filter_flag  >>= (CTZ(~u4_no_loop_filter_flag));
+                                pu1_src_tmp += MIN((WORD32)CTZ(~u4_no_loop_filter_flag), tmp_wd);
+                                pu1_src_copy += MIN((WORD32)CTZ(~u4_no_loop_filter_flag), tmp_wd);
+                                tmp_wd -= (WORD32)(CTZ(~u4_no_loop_filter_flag) * min_cu);
+                            }
+                        }
+
+                        pu1_src_tmp -= sao_wd_chroma;
+                    }
+
+                    pu1_src_tmp += min_cu * src_strd;
+                    pu1_src_copy += min_cu * tmp_strd;
+                }
+            }
+
+            if(1 == ps_sao->b3_cb_type_idx)
+            {
+                ps_codec->s_func_selector.ihevc_sao_band_offset_chroma_fptr(pu1_src_chroma,
+                                                                            src_strd,
+                                                                            pu1_src_left_chroma,
+                                                                            pu1_src_top_chroma,
+                                                                            ps_sao_ctxt->pu1_sao_src_top_left_chroma_curr_ctb,
+                                                                            ps_sao->b5_cb_band_pos,
+                                                                            ps_sao->b5_cr_band_pos,
+                                                                            ai1_offset_cb,
+                                                                            ai1_offset_cr,
+                                                                            sao_wd_chroma,
+                                                                            sao_ht_chroma
+                                                                           );
+            }
+            else // if(2 <= ps_sao->b3_cb_type_idx)
+            {
+                au1_src_top_right[0] = pu1_src_top_chroma[sao_wd_chroma];
+                au1_src_top_right[1] = pu1_src_top_chroma[sao_wd_chroma + 1];
+                au1_src_bot_left[0] = pu1_src_chroma[sao_ht_chroma * src_strd - 2];
+                au1_src_bot_left[1] = pu1_src_chroma[sao_ht_chroma * src_strd - 1];
+                ps_codec->apf_sao_chroma[ps_sao->b3_cb_type_idx - 2](pu1_src_chroma,
+                                                                     src_strd,
+                                                                     pu1_src_left_chroma,
+                                                                     pu1_src_top_chroma,
+                                                                     ps_sao_ctxt->pu1_sao_src_top_left_chroma_curr_ctb,
+                                                                     au1_src_top_right,
+                                                                     au1_src_bot_left,
+                                                                     au1_avail_chroma,
+                                                                     ai1_offset_cb,
+                                                                     ai1_offset_cr,
+                                                                     sao_wd_chroma,
+                                                                     sao_ht_chroma);
+            }
+
+            /* Check the loop filter flags and copy the original values back if they are set */
+            if(no_loop_filter_enabled)
+            {
+                UWORD32 u4_no_loop_filter_flag;
+                WORD32 min_cu = 4;
+                UWORD8 *pu1_src_tmp = pu1_src_chroma;
+
+                for(i = 0; i < (sao_ht_chroma + min_cu - 1) / min_cu; i++)
+                {
+                    u4_no_loop_filter_flag = (*(UWORD32 *)(pu1_no_loop_filter_flag + i * loop_filter_strd)) >> ((((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) - sao_wd_chroma) / 8) % 8);
+                    u4_no_loop_filter_flag &= (1 << ((sao_wd_chroma + (min_cu - 1)) / min_cu)) - 1;
+
+                    if(u4_no_loop_filter_flag)
+                    {
+                        WORD32 tmp_wd = sao_wd_chroma;
+                        while(tmp_wd > 0)
+                        {
+                            if(CTZ(u4_no_loop_filter_flag))
+                            {
+                                u4_no_loop_filter_flag  >>= (CTZ(u4_no_loop_filter_flag));
+                                pu1_src_tmp += MIN((WORD32)CTZ(u4_no_loop_filter_flag), tmp_wd);
+                                pu1_src_copy += MIN((WORD32)CTZ(u4_no_loop_filter_flag), tmp_wd);
+                                tmp_wd -= (WORD32)(CTZ(u4_no_loop_filter_flag) * min_cu);
+                            }
+                            else
+                            {
+                                for(row = 0; row < MIN(min_cu, sao_ht_chroma - (i - 1) * min_cu); row++)
+                                {
+                                    for(col = 0; col < MIN((WORD32)CTZ(~u4_no_loop_filter_flag) * min_cu, tmp_wd); col++)
+                                    {
+                                        pu1_src_tmp[row * src_strd + col] = pu1_src_copy[row * tmp_strd + col];
+                                    }
+                                }
+
+                                u4_no_loop_filter_flag  >>= (CTZ(~u4_no_loop_filter_flag));
+                                pu1_src_tmp += MIN((WORD32)CTZ(~u4_no_loop_filter_flag), tmp_wd);
+                                pu1_src_copy += MIN((WORD32)CTZ(~u4_no_loop_filter_flag), tmp_wd);
+                                tmp_wd -= (WORD32)(CTZ(~u4_no_loop_filter_flag) * min_cu);
+                            }
+                        }
+
+                        pu1_src_tmp -= sao_wd_chroma;
+                    }
+
+                    pu1_src_tmp += min_cu * src_strd;
+                    pu1_src_copy += min_cu * tmp_strd;
+                }
+            }
+
+        }
+
+    }
+}
 
 void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
 {
@@ -85,7 +527,6 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
     UWORD8 *pu1_src_luma;
     UWORD8 *pu1_src_chroma;
     WORD32 src_strd;
-    WORD32 chroma_strd;
     WORD32 ctb_size;
     WORD32 log2_ctb_size;
     sps_t *ps_sps;
@@ -138,24 +579,16 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
     ps_pps = ps_sao_ctxt->ps_pps;
     ps_tile = ps_sao_ctxt->ps_tile;
 
-    WORD32 is_yuv444 = ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV444 ? 1 : 0;
-    WORD32 h_samp_factor = (CHROMA_FMT_IDC_YUV444 == ps_sps->i1_chroma_format_idc) ? 1 : 2;
-    WORD32 v_samp_factor = (CHROMA_FMT_IDC_YUV420 == ps_sps->i1_chroma_format_idc) ? 2 : 1;
-    WORD32 chroma_pixel_strd = 2;
-
     log2_ctb_size = ps_sps->i1_log2_ctb_size;
     ctb_size = (1 << log2_ctb_size);
     src_strd = ps_sao_ctxt->ps_codec->i4_strd;
-    chroma_strd = src_strd * chroma_pixel_strd / h_samp_factor;
     ps_slice_hdr_base = ps_sao_ctxt->ps_codec->ps_slice_hdr_base;
     ps_slice_hdr = ps_slice_hdr_base + (ps_sao_ctxt->i4_cur_slice_idx & (MAX_SLICE_HDR_CNT - 1));
 
     pu1_slice_idx = ps_sao_ctxt->pu1_slice_idx;
     pu1_tile_idx = ps_sao_ctxt->pu1_tile_idx;
     pu1_src_luma = ps_sao_ctxt->pu1_cur_pic_luma + ((ps_sao_ctxt->i4_ctb_x + ps_sao_ctxt->i4_ctb_y * ps_sao_ctxt->ps_codec->i4_strd) << (log2_ctb_size));
-    pu1_src_chroma = ps_sao_ctxt->pu1_cur_pic_chroma
-                    + ((ps_sao_ctxt->i4_ctb_x * chroma_pixel_strd / h_samp_factor
-                    + ps_sao_ctxt->i4_ctb_y * ps_sao_ctxt->ps_codec->i4_strd * chroma_pixel_strd / (h_samp_factor * v_samp_factor)) << (log2_ctb_size));
+    pu1_src_chroma = ps_sao_ctxt->pu1_cur_pic_chroma + ((ps_sao_ctxt->i4_ctb_x + ps_sao_ctxt->i4_ctb_y * ps_sao_ctxt->ps_codec->i4_strd / 2) << (log2_ctb_size));
 
     /*Stores the left value for each row ctbs- Needed for column tiles*/
     pu1_sao_src_top_left_luma_curr_ctb = ps_sao_ctxt->pu1_sao_src_top_left_luma_curr_ctb + ((ps_sao_ctxt->i4_ctb_y));
@@ -280,14 +713,14 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                 sao_blk_wd += remaining_cols;
 
             pu1_src_tmp_chroma -= ps_sao_ctxt->i4_ctb_x ? SAO_SHIFT_CTB * 2 : 0;
-            pu1_src_tmp_chroma -= ps_sao_ctxt->i4_ctb_y ? SAO_SHIFT_CTB * chroma_strd : 0;
+            pu1_src_tmp_chroma -= ps_sao_ctxt->i4_ctb_y ? SAO_SHIFT_CTB * src_strd : 0;
 
             pu1_src_backup_chroma = ps_sao_ctxt->pu1_tmp_buf_chroma;
 
             loop_filter_bit_pos = (ps_sao_ctxt->i4_ctb_x << (log2_ctb_size - 3)) +
                             (ps_sao_ctxt->i4_ctb_y << (log2_ctb_size - 3)) * (loop_filter_strd << 3);
             if(ps_sao_ctxt->i4_ctb_x > 0)
-                loop_filter_bit_pos -= (is_yuv444 ? 1 : 2);
+                loop_filter_bit_pos -= 2;
 
             pu1_no_loop_filter_flag = ps_sao_ctxt->pu1_pic_no_loop_filter_flag +
                             (loop_filter_bit_pos >> 3);
@@ -308,34 +741,34 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     {
                         if(CTZ(u4_no_loop_filter_flag))
                         {
-                            pu1_src_tmp_chroma += MIN(((WORD32)CTZ(u4_no_loop_filter_flag) << log2_min_cu), tmp_wd) * chroma_pixel_strd / h_samp_factor;
-                            pu1_src_backup_chroma += MIN(((WORD32)CTZ(u4_no_loop_filter_flag) << log2_min_cu), tmp_wd) * chroma_pixel_strd / h_samp_factor;
+                            pu1_src_tmp_chroma += MIN(((WORD32)CTZ(u4_no_loop_filter_flag) << log2_min_cu), tmp_wd);
+                            pu1_src_backup_chroma += MIN(((WORD32)CTZ(u4_no_loop_filter_flag) << log2_min_cu), tmp_wd);
                             tmp_wd -= (WORD32)(CTZ(u4_no_loop_filter_flag) << log2_min_cu);
                             u4_no_loop_filter_flag  >>= (CTZ(u4_no_loop_filter_flag));
                         }
                         else
                         {
-                            for(row = 0; row < min_cu / v_samp_factor; row++)
+                            for(row = 0; row < min_cu / 2; row++)
                             {
-                                for(col = 0; col < MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd) * chroma_pixel_strd / h_samp_factor; col++)
+                                for(col = 0; col < MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd); col++)
                                 {
-                                    pu1_src_backup_chroma[row * backup_strd * (chroma_pixel_strd / h_samp_factor) + col] = pu1_src_tmp_chroma[row * chroma_strd + col];
+                                    pu1_src_backup_chroma[row * backup_strd + col] = pu1_src_tmp_chroma[row * src_strd + col];
                                 }
                             }
 
-                            pu1_src_tmp_chroma += MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd) * chroma_pixel_strd / h_samp_factor;
-                            pu1_src_backup_chroma += MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd) * chroma_pixel_strd / h_samp_factor;
+                            pu1_src_tmp_chroma += MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd);
+                            pu1_src_backup_chroma += MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd);
                             tmp_wd -= (WORD32)(CTZ(~u4_no_loop_filter_flag) << log2_min_cu);
                             u4_no_loop_filter_flag  >>= (CTZ(~u4_no_loop_filter_flag));
                         }
                     }
 
-                    pu1_src_tmp_chroma -= sao_blk_wd * (chroma_pixel_strd / h_samp_factor);
-                    pu1_src_backup_chroma -= sao_blk_wd * (chroma_pixel_strd / h_samp_factor);
+                    pu1_src_tmp_chroma -= sao_blk_wd;
+                    pu1_src_backup_chroma -= sao_blk_wd;
                 }
 
-                pu1_src_tmp_chroma += (((src_strd * chroma_pixel_strd) / (h_samp_factor * v_samp_factor)) << log2_min_cu);
-                pu1_src_backup_chroma += (((backup_strd * chroma_pixel_strd) / (h_samp_factor * v_samp_factor)) << log2_min_cu);
+                pu1_src_tmp_chroma += ((src_strd / 2) << log2_min_cu);
+                pu1_src_backup_chroma += ((backup_strd / 2) << log2_min_cu);
             }
         }
     }
@@ -363,12 +796,12 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
 
 
         pu1_src_luma -= (sao_wd_luma + sao_ht_luma * src_strd);
-        pu1_src_chroma -= (sao_wd_chroma + sao_ht_chroma * chroma_strd);
+        pu1_src_chroma -= (sao_wd_chroma + sao_ht_chroma * src_strd);
         ps_sao -= (1 + ps_sps->i2_pic_wd_in_ctb);
         pu1_src_top_luma = ps_sao_ctxt->pu1_sao_src_top_luma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) - sao_wd_luma;
-        pu1_src_top_chroma = ps_sao_ctxt->pu1_sao_src_top_chroma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) * (chroma_pixel_strd / h_samp_factor) - sao_wd_chroma;
+        pu1_src_top_chroma = ps_sao_ctxt->pu1_sao_src_top_chroma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) - sao_wd_chroma;
         pu1_src_left_luma = ps_sao_ctxt->pu1_sao_src_left_luma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size) - sao_ht_luma;
-        pu1_src_left_chroma = ps_sao_ctxt->pu1_sao_src_left_chroma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size) * (chroma_pixel_strd / v_samp_factor) - (2 * sao_ht_chroma);
+        pu1_src_left_chroma = ps_sao_ctxt->pu1_sao_src_left_chroma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size) - (2 * sao_ht_chroma);
 
         if(ps_slice_hdr_top_left->i1_slice_sao_luma_flag)
         {
@@ -381,7 +814,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                 }
                 pu1_sao_src_luma_top_left_ctb[0] = pu1_src_top_luma[sao_wd_luma - 1];
 
-                memcpy(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
+                ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
 
 
             }
@@ -556,7 +989,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                                 }
                             }
 
-                            memset((UWORD8 *)au4_idx_tl, 0, 8 * sizeof(WORD32));
+                            ps_codec->s_func_selector.ihevc_memset_mul_8_fptr((UWORD8 *)au4_idx_tl, 0, 8 * sizeof(WORD32));
                         }
 
                         if(ps_pps->i1_tiles_enabled_flag)
@@ -679,7 +1112,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
             }
             pu1_sao_src_luma_top_left_ctb[0] = pu1_src_top_luma[sao_wd_luma - 1];
 
-            memcpy(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
+            ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
         }
 
         if(CHROMA_FMT_IDC_MONOCHROME != ps_sps->i1_chroma_format_idc && ps_slice_hdr_top_left->i1_slice_sao_chroma_flag)
@@ -688,13 +1121,13 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
             {
                 for(row = 0; row < sao_ht_chroma; row++)
                 {
-                    pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 2)];
-                    pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 1)];
+                    pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 2)];
+                    pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 1)];
                 }
                 pu1_sao_src_chroma_top_left_ctb[0] = pu1_src_top_chroma[sao_wd_chroma - 2];
                 pu1_sao_src_chroma_top_left_ctb[1] = pu1_src_top_chroma[sao_wd_chroma - 1];
 
-                memcpy(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd], sao_wd_chroma);
+                ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * src_strd], sao_wd_chroma);
 
             }
 
@@ -713,7 +1146,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                 if(chroma_yuv420sp_vu)
                 {
                     ps_codec->s_func_selector.ihevc_sao_band_offset_chroma_fptr(pu1_src_chroma,
-                                                                                chroma_strd,
+                                                                                src_strd,
                                                                                 pu1_src_left_chroma,
                                                                                 pu1_src_top_chroma,
                                                                                 pu1_sao_src_chroma_top_left_ctb,
@@ -728,7 +1161,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                 else
                 {
                     ps_codec->s_func_selector.ihevc_sao_band_offset_chroma_fptr(pu1_src_chroma,
-                                                                                chroma_strd,
+                                                                                src_strd,
                                                                                 pu1_src_left_chroma,
                                                                                 pu1_src_top_chroma,
                                                                                 pu1_sao_src_chroma_top_left_ctb,
@@ -822,16 +1255,16 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
 
                             /* Verify that the neighbor ctbs don't cross pic boundary
                              * Also, the ILF flag belonging to the higher pixel address (between neighbor and current pixels) must be assigned*/
-                            if((0 == ((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) * (chroma_pixel_strd / h_samp_factor)) - sao_wd_chroma))
+                            if((0 == (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) - sao_wd_chroma))
                             {
                                 au4_ilf_across_tile_slice_enable[4] = 0;
                                 au4_ilf_across_tile_slice_enable[6] = 0;
                             }
                             else
                             {
-                                au4_ilf_across_tile_slice_enable[6] = (ps_slice_hdr_base + idx_tl)->i1_slice_loop_filter_across_slices_enabled_flag;
+                                au4_ilf_across_tile_slice_enable[6] = (ps_slice_hdr_base + au4_idx_tl[6])->i1_slice_loop_filter_across_slices_enabled_flag;
                             }
-                            if((0 == ((ps_sao_ctxt->i4_ctb_y << log2_ctb_size) / v_samp_factor) - sao_ht_chroma))
+                            if((0 == (ps_sao_ctxt->i4_ctb_y << (log2_ctb_size - 1)) - sao_ht_chroma))
                             {
                                 au4_ilf_across_tile_slice_enable[5] = 0;
                                 au4_ilf_across_tile_slice_enable[4] = 0;
@@ -839,16 +1272,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                             else
                             {
                                 au4_ilf_across_tile_slice_enable[4] = (ps_slice_hdr_base + idx_tl)->i1_slice_loop_filter_across_slices_enabled_flag;
-                                au4_ilf_across_tile_slice_enable[5] = (ps_slice_hdr_base + idx_tl)->i1_slice_loop_filter_across_slices_enabled_flag;
-                            }
-
-                            if(au4_idx_tl[5] > idx_tl)
-                            {
                                 au4_ilf_across_tile_slice_enable[5] = (ps_slice_hdr_base + au4_idx_tl[5])->i1_slice_loop_filter_across_slices_enabled_flag;
-                            }
-                            if(au4_idx_tl[6] > idx_tl)
-                            {
-                                au4_ilf_across_tile_slice_enable[6] = (ps_slice_hdr_base + au4_idx_tl[6])->i1_slice_loop_filter_across_slices_enabled_flag;
                             }
                             au4_ilf_across_tile_slice_enable[2] = (ps_slice_hdr_base + idx_tl)->i1_slice_loop_filter_across_slices_enabled_flag;
                             au4_ilf_across_tile_slice_enable[0] = (ps_slice_hdr_base + idx_tl)->i1_slice_loop_filter_across_slices_enabled_flag;
@@ -942,7 +1366,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     }
                 }
 
-                if(0 == ((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) * (chroma_pixel_strd / h_samp_factor)) - sao_wd_chroma)
+                if(0 == (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) - sao_wd_chroma)
                 {
                     au1_avail_chroma[0] = 0;
                     au1_avail_chroma[4] = 0;
@@ -955,7 +1379,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     au1_avail_chroma[7] = 0;
                 }
 
-                if(0 == ((ps_sao_ctxt->i4_ctb_y << log2_ctb_size) / v_samp_factor) - sao_ht_chroma)
+                if(0 == (ps_sao_ctxt->i4_ctb_y << (log2_ctb_size - 1)) - sao_ht_chroma)
                 {
                     au1_avail_chroma[2] = 0;
                     au1_avail_chroma[4] = 0;
@@ -975,14 +1399,14 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     au1_sao_src_top_left_chroma_bot_left[1] = pu1_src_left_chroma[2 * sao_ht_chroma + 1];
                     if((ctb_size == 16) && (ps_sao_ctxt->i4_ctb_y != ps_sps->i2_pic_ht_in_ctb - 1))
                     {
-                        au1_sao_src_top_left_chroma_bot_left[0] = pu1_src_chroma[sao_ht_chroma * chroma_strd - 2];
-                        au1_sao_src_top_left_chroma_bot_left[1] = pu1_src_chroma[sao_ht_chroma * chroma_strd - 1];
+                        au1_sao_src_top_left_chroma_bot_left[0] = pu1_src_chroma[sao_ht_chroma * src_strd - 2];
+                        au1_sao_src_top_left_chroma_bot_left[1] = pu1_src_chroma[sao_ht_chroma * src_strd - 1];
                     }
 
                     if(chroma_yuv420sp_vu)
                     {
                         ps_codec->apf_sao_chroma[ps_sao->b3_cb_type_idx - 2](pu1_src_chroma,
-                                                                             chroma_strd,
+                                                                             src_strd,
                                                                              pu1_src_left_chroma,
                                                                              pu1_src_top_chroma,
                                                                              pu1_sao_src_chroma_top_left_ctb,
@@ -997,7 +1421,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     else
                     {
                         ps_codec->apf_sao_chroma[ps_sao->b3_cb_type_idx - 2](pu1_src_chroma,
-                                                                             chroma_strd,
+                                                                             src_strd,
                                                                              pu1_src_left_chroma,
                                                                              pu1_src_top_chroma,
                                                                              pu1_sao_src_chroma_top_left_ctb,
@@ -1016,17 +1440,17 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
         {
             for(row = 0; row < sao_ht_chroma; row++)
             {
-                pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 2)];
-                pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 1)];
+                pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 2)];
+                pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 1)];
             }
             pu1_sao_src_chroma_top_left_ctb[0] = pu1_src_top_chroma[sao_wd_chroma - 2];
             pu1_sao_src_chroma_top_left_ctb[1] = pu1_src_top_chroma[sao_wd_chroma - 1];
 
-            memcpy(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd], sao_wd_chroma);
+            ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * src_strd], sao_wd_chroma);
         }
 
         pu1_src_luma += sao_wd_luma + sao_ht_luma * src_strd;
-        pu1_src_chroma += sao_wd_chroma + sao_ht_chroma * chroma_strd;
+        pu1_src_chroma += sao_wd_chroma + sao_ht_chroma * src_strd;
         ps_sao += (1 + ps_sps->i2_pic_wd_in_ctb);
     }
 
@@ -1035,7 +1459,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
     if((ps_sao_ctxt->i4_ctb_y > 0))
     {
         WORD32 sao_wd_luma = ctb_size - SAO_SHIFT_CTB;
-        WORD32 sao_wd_chroma = ctb_size * (chroma_pixel_strd / h_samp_factor) - 2 * SAO_SHIFT_CTB;
+        WORD32 sao_wd_chroma = ctb_size - 2 * SAO_SHIFT_CTB;
         WORD32 sao_ht_luma = SAO_SHIFT_CTB;
         WORD32 sao_ht_chroma = SAO_SHIFT_CTB;
 
@@ -1057,19 +1481,19 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
         {
             sao_wd_luma += remaining_cols;
         }
-        remaining_cols = ps_sps->i2_pic_width_in_luma_samples * (chroma_pixel_strd / h_samp_factor) - ((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) * (chroma_pixel_strd / h_samp_factor) + sao_wd_chroma);
+        remaining_cols = ps_sps->i2_pic_width_in_luma_samples - ((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) + sao_wd_chroma);
         if(remaining_cols <= 2 * SAO_SHIFT_CTB)
         {
             sao_wd_chroma += remaining_cols;
         }
 
         pu1_src_luma -= (sao_ht_luma * src_strd);
-        pu1_src_chroma -= (sao_ht_chroma * chroma_strd);
+        pu1_src_chroma -= (sao_ht_chroma * src_strd);
         ps_sao -= (ps_sps->i2_pic_wd_in_ctb);
         pu1_src_top_luma = ps_sao_ctxt->pu1_sao_src_top_luma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size);
-        pu1_src_top_chroma = ps_sao_ctxt->pu1_sao_src_top_chroma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) * (chroma_pixel_strd / h_samp_factor);
+        pu1_src_top_chroma = ps_sao_ctxt->pu1_sao_src_top_chroma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size);
         pu1_src_left_luma = ps_sao_ctxt->pu1_sao_src_left_luma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size) - sao_ht_chroma;
-        pu1_src_left_chroma = ps_sao_ctxt->pu1_sao_src_left_chroma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size) * (chroma_pixel_strd / v_samp_factor) - (2 * sao_ht_chroma);
+        pu1_src_left_chroma = ps_sao_ctxt->pu1_sao_src_left_chroma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size) - (2 * sao_ht_chroma);
 
         if(0 != sao_wd_luma)
         {
@@ -1084,7 +1508,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     }
                     pu1_sao_src_luma_top_left_ctb[0] = pu1_src_top_luma[sao_wd_luma - 1];
 
-                    memcpy(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
+                    ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
 
                 }
 
@@ -1114,9 +1538,9 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     ai1_offset_y[3] = ps_sao->b4_y_offset_3;
                     ai1_offset_y[4] = ps_sao->b4_y_offset_4;
 
-                    memset(au1_avail_luma, 255, 8);
-                    memset(au1_tile_slice_boundary, 0, 8);
-                    memset((UWORD8 *)au4_idx_t, 0, 8 * sizeof(WORD32));
+                    ps_codec->s_func_selector.ihevc_memset_mul_8_fptr(au1_avail_luma, 255, 8);
+                    ps_codec->s_func_selector.ihevc_memset_mul_8_fptr(au1_tile_slice_boundary, 0, 8);
+                    ps_codec->s_func_selector.ihevc_memset_mul_8_fptr((UWORD8 *)au4_idx_t, 0, 8 * sizeof(WORD32));
 
                     for(i = 0; i < 8; i++)
                     {
@@ -1334,7 +1758,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                 }
                 pu1_sao_src_luma_top_left_ctb[0] = pu1_src_top_luma[sao_wd_luma - 1];
 
-                memcpy(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
+                ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
             }
         }
 
@@ -1347,13 +1771,13 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
 
                     for(row = 0; row < sao_ht_chroma; row++)
                     {
-                        pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 2)];
-                        pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 1)];
+                        pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 2)];
+                        pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 1)];
                     }
                     pu1_sao_src_chroma_top_left_ctb[0] = pu1_src_top_chroma[sao_wd_chroma - 2];
                     pu1_sao_src_chroma_top_left_ctb[1] = pu1_src_top_chroma[sao_wd_chroma - 1];
 
-                    memcpy(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd], sao_wd_chroma);
+                    ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * src_strd], sao_wd_chroma);
 
                 }
 
@@ -1372,7 +1796,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     if(chroma_yuv420sp_vu)
                     {
                         ps_codec->s_func_selector.ihevc_sao_band_offset_chroma_fptr(pu1_src_chroma,
-                                                                                    chroma_strd,
+                                                                                    src_strd,
                                                                                     pu1_src_left_chroma,
                                                                                     pu1_src_top_chroma,
                                                                                     pu1_sao_src_chroma_top_left_ctb,
@@ -1387,7 +1811,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     else
                     {
                         ps_codec->s_func_selector.ihevc_sao_band_offset_chroma_fptr(pu1_src_chroma,
-                                                                                    chroma_strd,
+                                                                                    src_strd,
                                                                                     pu1_src_left_chroma,
                                                                                     pu1_src_top_chroma,
                                                                                     pu1_sao_src_chroma_top_left_ctb,
@@ -1559,14 +1983,14 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                         au1_avail_chroma[6] = 0;
                     }
 
-                    if(ps_sps->i2_pic_width_in_luma_samples * (chroma_pixel_strd / h_samp_factor) - ((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) * (chroma_pixel_strd / h_samp_factor)) <= sao_wd_chroma)
+                    if(ps_sps->i2_pic_width_in_luma_samples - (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) <= sao_wd_chroma)
                     {
                         au1_avail_chroma[1] = 0;
                         au1_avail_chroma[5] = 0;
                         au1_avail_chroma[7] = 0;
                     }
 
-                    if(0 == ((ps_sao_ctxt->i4_ctb_y << log2_ctb_size) / v_samp_factor) - sao_ht_chroma)
+                    if(0 == (ps_sao_ctxt->i4_ctb_y << (log2_ctb_size - 1)) - sao_ht_chroma)
                     {
                         au1_avail_chroma[2] = 0;
                         au1_avail_chroma[4] = 0;
@@ -1583,13 +2007,13 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     {
                         au1_src_top_right[0] = pu1_sao_src_top_left_chroma_top_right[0];
                         au1_src_top_right[1] = pu1_sao_src_top_left_chroma_top_right[1];
-                        au1_sao_src_top_left_chroma_bot_left[0] = pu1_src_chroma[sao_ht_chroma * chroma_strd - 2];
-                        au1_sao_src_top_left_chroma_bot_left[1] = pu1_src_chroma[sao_ht_chroma * chroma_strd - 1];
+                        au1_sao_src_top_left_chroma_bot_left[0] = pu1_src_chroma[sao_ht_chroma * src_strd - 2];
+                        au1_sao_src_top_left_chroma_bot_left[1] = pu1_src_chroma[sao_ht_chroma * src_strd - 1];
 
                         if(chroma_yuv420sp_vu)
                         {
                             ps_codec->apf_sao_chroma[ps_sao->b3_cb_type_idx - 2](pu1_src_chroma,
-                                                                                 chroma_strd,
+                                                                                 src_strd,
                                                                                  pu1_src_left_chroma,
                                                                                  pu1_src_top_chroma,
                                                                                  pu1_sao_src_chroma_top_left_ctb,
@@ -1604,7 +2028,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                         else
                         {
                             ps_codec->apf_sao_chroma[ps_sao->b3_cb_type_idx - 2](pu1_src_chroma,
-                                                                                 chroma_strd,
+                                                                                 src_strd,
                                                                                  pu1_src_left_chroma,
                                                                                  pu1_src_top_chroma,
                                                                                  pu1_sao_src_chroma_top_left_ctb,
@@ -1624,18 +2048,18 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
             {
                 for(row = 0; row < sao_ht_chroma; row++)
                 {
-                    pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 2)];
-                    pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 1)];
+                    pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 2)];
+                    pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 1)];
                 }
                 pu1_sao_src_chroma_top_left_ctb[0] = pu1_src_top_chroma[sao_wd_chroma - 2];
                 pu1_sao_src_chroma_top_left_ctb[1] = pu1_src_top_chroma[sao_wd_chroma - 1];
 
-                memcpy(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd], sao_wd_chroma);
+                ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * src_strd], sao_wd_chroma);
             }
         }
 
         pu1_src_luma += sao_ht_luma * src_strd;
-        pu1_src_chroma += sao_ht_chroma * chroma_strd;
+        pu1_src_chroma += sao_ht_chroma * src_strd;
         ps_sao += (ps_sps->i2_pic_wd_in_ctb);
     }
 
@@ -1645,7 +2069,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
         WORD32 sao_wd_luma = SAO_SHIFT_CTB;
         WORD32 sao_wd_chroma = 2 * SAO_SHIFT_CTB;
         WORD32 sao_ht_luma = ctb_size - SAO_SHIFT_CTB;
-        WORD32 sao_ht_chroma = (ctb_size / v_samp_factor) - SAO_SHIFT_CTB;
+        WORD32 sao_ht_chroma = ctb_size / 2 - SAO_SHIFT_CTB;
 
         WORD32 ctbx_l_t = 0, ctbx_l_l = 0, ctbx_l_r = 0, ctbx_l_d = 0, ctbx_l = 0;
         WORD32 ctby_l_t = 0, ctby_l_l = 0, ctby_l_r = 0, ctby_l_d = 0, ctby_l = 0;
@@ -1664,7 +2088,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
         {
             sao_ht_luma += remaining_rows;
         }
-        remaining_rows = ps_sps->i2_pic_height_in_luma_samples / v_samp_factor - (((ps_sao_ctxt->i4_ctb_y << log2_ctb_size) / v_samp_factor) + sao_ht_chroma);
+        remaining_rows = ps_sps->i2_pic_height_in_luma_samples / 2 - ((ps_sao_ctxt->i4_ctb_y << (log2_ctb_size - 1)) + sao_ht_chroma);
         if(remaining_rows <= SAO_SHIFT_CTB)
         {
             sao_ht_chroma += remaining_rows;
@@ -1674,9 +2098,9 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
         pu1_src_chroma -= sao_wd_chroma;
         ps_sao -= 1;
         pu1_src_top_luma = ps_sao_ctxt->pu1_sao_src_top_luma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) - sao_wd_luma;
-        pu1_src_top_chroma = ps_sao_ctxt->pu1_sao_src_top_chroma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) * (chroma_pixel_strd / h_samp_factor) - sao_wd_chroma;
+        pu1_src_top_chroma = ps_sao_ctxt->pu1_sao_src_top_chroma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) - sao_wd_chroma;
         pu1_src_left_luma = ps_sao_ctxt->pu1_sao_src_left_luma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size);
-        pu1_src_left_chroma = ps_sao_ctxt->pu1_sao_src_left_chroma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size) * (chroma_pixel_strd / v_samp_factor);
+        pu1_src_left_chroma = ps_sao_ctxt->pu1_sao_src_left_chroma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size);
 
 
         if(0 != sao_ht_luma)
@@ -1693,7 +2117,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     /*Update in next location*/
                     pu1_sao_src_top_left_luma_curr_ctb[0] = pu1_src_top_luma[sao_wd_luma - 1];
 
-                    memcpy(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
+                    ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
 
                 }
 
@@ -1933,7 +2357,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                 /*Update in next location*/
                 pu1_sao_src_top_left_luma_curr_ctb[0] = pu1_src_top_luma[sao_wd_luma - 1];
 
-                memcpy(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
+                ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
             }
         }
 
@@ -1945,13 +2369,13 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                 {
                     for(row = 0; row < sao_ht_chroma; row++)
                     {
-                        pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 2)];
-                        pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 1)];
+                        pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 2)];
+                        pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 1)];
                     }
                     pu1_sao_src_top_left_chroma_curr_ctb[0] = pu1_src_top_chroma[sao_wd_chroma - 2];
                     pu1_sao_src_top_left_chroma_curr_ctb[1] = pu1_src_top_chroma[sao_wd_chroma - 1];
 
-                    memcpy(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd], sao_wd_chroma);
+                    ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * src_strd], sao_wd_chroma);
                 }
 
                 else if(1 == ps_sao->b3_cb_type_idx)
@@ -1969,7 +2393,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     if(chroma_yuv420sp_vu)
                     {
                         ps_codec->s_func_selector.ihevc_sao_band_offset_chroma_fptr(pu1_src_chroma,
-                                                                                    chroma_strd,
+                                                                                    src_strd,
                                                                                     pu1_src_left_chroma,
                                                                                     pu1_src_top_chroma,
                                                                                     pu1_sao_src_top_left_chroma_curr_ctb,
@@ -1984,7 +2408,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     else
                     {
                         ps_codec->s_func_selector.ihevc_sao_band_offset_chroma_fptr(pu1_src_chroma,
-                                                                                    chroma_strd,
+                                                                                    src_strd,
                                                                                     pu1_src_left_chroma,
                                                                                     pu1_src_top_chroma,
                                                                                     pu1_sao_src_top_left_chroma_curr_ctb,
@@ -2145,7 +2569,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                             }
                         }
                     }
-                    if(0 == ((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) * (chroma_pixel_strd / h_samp_factor)) - sao_wd_chroma)
+                    if(0 == (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) - sao_wd_chroma)
                     {
                         au1_avail_chroma[0] = 0;
                         au1_avail_chroma[4] = 0;
@@ -2166,7 +2590,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                         au1_avail_chroma[5] = 0;
                     }
 
-                    if((ps_sps->i2_pic_height_in_luma_samples / v_samp_factor) - ((ps_sao_ctxt->i4_ctb_y  << log2_ctb_size) / v_samp_factor) <= sao_ht_chroma)
+                    if(ps_sps->i2_pic_height_in_luma_samples / 2 - (ps_sao_ctxt->i4_ctb_y  << (log2_ctb_size - 1)) <= sao_ht_chroma)
                     {
                         au1_avail_chroma[3] = 0;
                         au1_avail_chroma[6] = 0;
@@ -2182,15 +2606,15 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                         //au1_src_bot_left[1] = pu1_src_chroma[sao_ht_chroma * src_strd - 1];
                         if((ctb_size == 16) && (ps_sao_ctxt->i4_ctb_x != ps_sps->i2_pic_wd_in_ctb - 1))
                         {
-                            au1_src_top_right[0] = pu1_src_chroma[sao_wd_chroma - chroma_strd];
-                            au1_src_top_right[1] = pu1_src_chroma[sao_wd_chroma - chroma_strd + 1];
+                            au1_src_top_right[0] = pu1_src_chroma[sao_wd_chroma - src_strd];
+                            au1_src_top_right[1] = pu1_src_chroma[sao_wd_chroma - src_strd + 1];
                         }
 
 
                         if(chroma_yuv420sp_vu)
                         {
                             ps_codec->apf_sao_chroma[ps_sao->b3_cb_type_idx - 2](pu1_src_chroma,
-                                                                                 chroma_strd,
+                                                                                 src_strd,
                                                                                  pu1_src_left_chroma,
                                                                                  pu1_src_top_chroma,
                                                                                  pu1_sao_src_top_left_chroma_curr_ctb,
@@ -2205,7 +2629,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                         else
                         {
                             ps_codec->apf_sao_chroma[ps_sao->b3_cb_type_idx - 2](pu1_src_chroma,
-                                                                                 chroma_strd,
+                                                                                 src_strd,
                                                                                  pu1_src_left_chroma,
                                                                                  pu1_src_top_chroma,
                                                                                  pu1_sao_src_top_left_chroma_curr_ctb,
@@ -2225,13 +2649,13 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
             {
                 for(row = 0; row < sao_ht_chroma; row++)
                 {
-                    pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 2)];
-                    pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 1)];
+                    pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 2)];
+                    pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 1)];
                 }
                 pu1_sao_src_top_left_chroma_curr_ctb[0] = pu1_src_top_chroma[sao_wd_chroma - 2];
                 pu1_sao_src_top_left_chroma_curr_ctb[1] = pu1_src_top_chroma[sao_wd_chroma - 1];
 
-                memcpy(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd], sao_wd_chroma);
+                ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * src_strd], sao_wd_chroma);
             }
 
         }
@@ -2244,13 +2668,12 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
     /* Current CTB */
     {
         WORD32 sao_wd_luma = ctb_size - SAO_SHIFT_CTB;
-        WORD32 sao_wd_chroma = ctb_size * (chroma_pixel_strd / h_samp_factor) - SAO_SHIFT_CTB * 2;
+        WORD32 sao_wd_chroma = ctb_size - SAO_SHIFT_CTB * 2;
         WORD32 sao_ht_luma = ctb_size - SAO_SHIFT_CTB;
-        WORD32 sao_ht_chroma = (ctb_size / v_samp_factor) - SAO_SHIFT_CTB;
+        WORD32 sao_ht_chroma = ctb_size / 2 - SAO_SHIFT_CTB;
         WORD32 ctbx_c_t = 0, ctbx_c_l = 0, ctbx_c_r = 0, ctbx_c_d = 0, ctbx_c = 0;
         WORD32 ctby_c_t = 0, ctby_c_l = 0, ctby_c_r = 0, ctby_c_d = 0, ctby_c = 0;
         WORD32 au4_idx_c[8], idx_c;
-        WORD32 chroma_strd = is_yuv444 ? src_strd * 2 : src_strd;
 
         WORD32 remaining_rows;
         WORD32 remaining_cols;
@@ -2260,7 +2683,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
         {
             sao_wd_luma += remaining_cols;
         }
-        remaining_cols = ps_sps->i2_pic_width_in_luma_samples * (chroma_pixel_strd / h_samp_factor) - ((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) * (chroma_pixel_strd / h_samp_factor) + sao_wd_chroma);
+        remaining_cols = ps_sps->i2_pic_width_in_luma_samples - ((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) + sao_wd_chroma);
         if(remaining_cols <= 2 * SAO_SHIFT_CTB)
         {
             sao_wd_chroma += remaining_cols;
@@ -2271,16 +2694,16 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
         {
             sao_ht_luma += remaining_rows;
         }
-        remaining_rows = ps_sps->i2_pic_height_in_luma_samples / v_samp_factor - (((ps_sao_ctxt->i4_ctb_y << log2_ctb_size) / v_samp_factor) + sao_ht_chroma);
+        remaining_rows = ps_sps->i2_pic_height_in_luma_samples / 2 - ((ps_sao_ctxt->i4_ctb_y << (log2_ctb_size - 1)) + sao_ht_chroma);
         if(remaining_rows <= SAO_SHIFT_CTB)
         {
             sao_ht_chroma += remaining_rows;
         }
 
         pu1_src_top_luma = ps_sao_ctxt->pu1_sao_src_top_luma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size);
-        pu1_src_top_chroma = ps_sao_ctxt->pu1_sao_src_top_chroma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) * (chroma_pixel_strd / h_samp_factor);
+        pu1_src_top_chroma = ps_sao_ctxt->pu1_sao_src_top_chroma + (ps_sao_ctxt->i4_ctb_x << log2_ctb_size);
         pu1_src_left_luma = ps_sao_ctxt->pu1_sao_src_left_luma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size);
-        pu1_src_left_chroma = ps_sao_ctxt->pu1_sao_src_left_chroma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size) * (chroma_pixel_strd / v_samp_factor);
+        pu1_src_left_chroma = ps_sao_ctxt->pu1_sao_src_left_chroma + (ps_sao_ctxt->i4_ctb_y << log2_ctb_size);
 
         if((0 != sao_wd_luma) && (0 != sao_ht_luma))
         {
@@ -2295,7 +2718,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     }
                     pu1_sao_src_top_left_luma_curr_ctb[0] = pu1_src_top_luma[sao_wd_luma - 1];
 
-                    memcpy(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
+                    ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
 
                     pu1_sao_src_top_left_luma_top_right[0] = pu1_src_luma[(sao_ht_luma - 1) * src_strd + sao_wd_luma];
 
@@ -2567,7 +2990,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                 }
                 pu1_sao_src_top_left_luma_curr_ctb[0] = pu1_src_top_luma[sao_wd_luma - 1];
 
-                memcpy(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
+                ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_luma, &pu1_src_luma[(sao_ht_luma - 1) * src_strd], sao_wd_luma);
 
                 pu1_sao_src_top_left_luma_top_right[0] = pu1_src_luma[(sao_ht_luma - 1) * src_strd + sao_wd_luma];
             }
@@ -2581,16 +3004,16 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                 {
                     for(row = 0; row < sao_ht_chroma; row++)
                     {
-                        pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 2)];
-                        pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 1)];
+                        pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 2)];
+                        pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 1)];
                     }
                     pu1_sao_src_top_left_chroma_curr_ctb[0] = pu1_src_top_chroma[sao_wd_chroma - 2];
                     pu1_sao_src_top_left_chroma_curr_ctb[1] = pu1_src_top_chroma[sao_wd_chroma - 1];
 
-                    memcpy(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd], sao_wd_chroma);
+                    ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * src_strd], sao_wd_chroma);
 
-                    pu1_sao_src_top_left_chroma_top_right[0] = pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd + sao_wd_chroma];
-                    pu1_sao_src_top_left_chroma_top_right[1] = pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd + sao_wd_chroma + 1];
+                    pu1_sao_src_top_left_chroma_top_right[0] = pu1_src_chroma[(sao_ht_chroma - 1) * src_strd + sao_wd_chroma];
+                    pu1_sao_src_top_left_chroma_top_right[1] = pu1_src_chroma[(sao_ht_chroma - 1) * src_strd + sao_wd_chroma + 1];
                 }
 
                 else if(1 == ps_sao->b3_cb_type_idx)
@@ -2608,7 +3031,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     if(chroma_yuv420sp_vu)
                     {
                         ps_codec->s_func_selector.ihevc_sao_band_offset_chroma_fptr(pu1_src_chroma,
-                                                                                    chroma_strd,
+                                                                                    src_strd,
                                                                                     pu1_src_left_chroma,
                                                                                     pu1_src_top_chroma,
                                                                                     pu1_sao_src_top_left_chroma_curr_ctb,
@@ -2623,7 +3046,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     else
                     {
                         ps_codec->s_func_selector.ihevc_sao_band_offset_chroma_fptr(pu1_src_chroma,
-                                                                                    chroma_strd,
+                                                                                    src_strd,
                                                                                     pu1_src_left_chroma,
                                                                                     pu1_src_top_chroma,
                                                                                     pu1_sao_src_top_left_chroma_curr_ctb,
@@ -2823,7 +3246,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                         au1_avail_chroma[6] = 0;
                     }
 
-                    if(ps_sps->i2_pic_width_in_luma_samples * (chroma_pixel_strd / h_samp_factor) - ((ps_sao_ctxt->i4_ctb_x << log2_ctb_size) * (chroma_pixel_strd / h_samp_factor)) <= sao_wd_chroma)
+                    if(ps_sps->i2_pic_width_in_luma_samples - (ps_sao_ctxt->i4_ctb_x << log2_ctb_size) <= sao_wd_chroma)
                     {
                         au1_avail_chroma[1] = 0;
                         au1_avail_chroma[5] = 0;
@@ -2837,7 +3260,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                         au1_avail_chroma[5] = 0;
                     }
 
-                    if(ps_sps->i2_pic_height_in_luma_samples / v_samp_factor - ((ps_sao_ctxt->i4_ctb_y  << log2_ctb_size) / v_samp_factor) <= sao_ht_chroma)
+                    if(ps_sps->i2_pic_height_in_luma_samples / 2 - (ps_sao_ctxt->i4_ctb_y  << (log2_ctb_size - 1)) <= sao_ht_chroma)
                     {
                         au1_avail_chroma[3] = 0;
                         au1_avail_chroma[6] = 0;
@@ -2845,16 +3268,16 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     }
 
                     {
-                        au1_src_top_right[0] = pu1_src_chroma[sao_wd_chroma - chroma_strd];
-                        au1_src_top_right[1] = pu1_src_chroma[sao_wd_chroma - chroma_strd + 1];
+                        au1_src_top_right[0] = pu1_src_chroma[sao_wd_chroma - src_strd];
+                        au1_src_top_right[1] = pu1_src_chroma[sao_wd_chroma - src_strd + 1];
 
-                        au1_sao_src_top_left_chroma_bot_left[0] = pu1_src_chroma[sao_ht_chroma * chroma_strd - 2];
-                        au1_sao_src_top_left_chroma_bot_left[1] = pu1_src_chroma[sao_ht_chroma * chroma_strd - 1];
+                        au1_sao_src_top_left_chroma_bot_left[0] = pu1_src_chroma[sao_ht_chroma * src_strd - 2];
+                        au1_sao_src_top_left_chroma_bot_left[1] = pu1_src_chroma[sao_ht_chroma * src_strd - 1];
 
                         if(chroma_yuv420sp_vu)
                         {
                             ps_codec->apf_sao_chroma[ps_sao->b3_cb_type_idx - 2](pu1_src_chroma,
-                                                                                 chroma_strd,
+                                                                                 src_strd,
                                                                                  pu1_src_left_chroma,
                                                                                  pu1_src_top_chroma,
                                                                                  pu1_sao_src_top_left_chroma_curr_ctb,
@@ -2869,7 +3292,7 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                         else
                         {
                             ps_codec->apf_sao_chroma[ps_sao->b3_cb_type_idx - 2](pu1_src_chroma,
-                                                                                 chroma_strd,
+                                                                                 src_strd,
                                                                                  pu1_src_left_chroma,
                                                                                  pu1_src_top_chroma,
                                                                                  pu1_sao_src_top_left_chroma_curr_ctb,
@@ -2884,26 +3307,26 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     }
 
                 }
-                pu1_sao_src_top_left_chroma_top_right[0] = pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd + sao_wd_chroma];
-                pu1_sao_src_top_left_chroma_top_right[1] = pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd + sao_wd_chroma + 1];
+                pu1_sao_src_top_left_chroma_top_right[0] = pu1_src_chroma[(sao_ht_chroma - 1) * src_strd + sao_wd_chroma];
+                pu1_sao_src_top_left_chroma_top_right[1] = pu1_src_chroma[(sao_ht_chroma - 1) * src_strd + sao_wd_chroma + 1];
 
-                pu1_sao_src_top_left_chroma_bot_left[0] = pu1_src_chroma[(sao_ht_chroma) * chroma_strd + sao_wd_chroma - 2];
-                pu1_sao_src_top_left_chroma_bot_left[1] = pu1_src_chroma[(sao_ht_chroma) * chroma_strd + sao_wd_chroma - 1];
+                pu1_sao_src_top_left_chroma_bot_left[0] = pu1_src_chroma[(sao_ht_chroma)*src_strd + sao_wd_chroma - 2];
+                pu1_sao_src_top_left_chroma_bot_left[1] = pu1_src_chroma[(sao_ht_chroma)*src_strd + sao_wd_chroma - 1];
             }
             else if((!ps_slice_hdr->i1_first_slice_in_pic_flag) || (ps_pps->i1_tiles_enabled_flag))
             {
                 for(row = 0; row < sao_ht_chroma; row++)
                 {
-                    pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 2)];
-                    pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * chroma_strd + (sao_wd_chroma - 1)];
+                    pu1_src_left_chroma[2 * row] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 2)];
+                    pu1_src_left_chroma[2 * row + 1] = pu1_src_chroma[row * src_strd + (sao_wd_chroma - 1)];
                 }
                 pu1_sao_src_top_left_chroma_curr_ctb[0] = pu1_src_top_chroma[sao_wd_chroma - 2];
                 pu1_sao_src_top_left_chroma_curr_ctb[1] = pu1_src_top_chroma[sao_wd_chroma - 1];
 
-                memcpy(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd], sao_wd_chroma);
+                ps_codec->s_func_selector.ihevc_memcpy_fptr(pu1_src_top_chroma, &pu1_src_chroma[(sao_ht_chroma - 1) * src_strd], sao_wd_chroma);
 
-                pu1_sao_src_top_left_chroma_top_right[0] = pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd + sao_wd_chroma];
-                pu1_sao_src_top_left_chroma_top_right[1] = pu1_src_chroma[(sao_ht_chroma - 1) * chroma_strd + sao_wd_chroma + 1];
+                pu1_sao_src_top_left_chroma_top_right[0] = pu1_src_chroma[(sao_ht_chroma - 1) * src_strd + sao_wd_chroma];
+                pu1_sao_src_top_left_chroma_top_right[1] = pu1_src_chroma[(sao_ht_chroma - 1) * src_strd + sao_wd_chroma + 1];
             }
 
         }
@@ -3013,14 +3436,14 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                 sao_blk_wd += remaining_cols;
 
             pu1_src_tmp_chroma -= ps_sao_ctxt->i4_ctb_x ? SAO_SHIFT_CTB * 2 : 0;
-            pu1_src_tmp_chroma -= ps_sao_ctxt->i4_ctb_y ? SAO_SHIFT_CTB * chroma_strd : 0;
+            pu1_src_tmp_chroma -= ps_sao_ctxt->i4_ctb_y ? SAO_SHIFT_CTB * src_strd : 0;
 
             pu1_src_backup_chroma = ps_sao_ctxt->pu1_tmp_buf_chroma;
 
             loop_filter_bit_pos = (ps_sao_ctxt->i4_ctb_x << (log2_ctb_size - 3)) +
                             (ps_sao_ctxt->i4_ctb_y << (log2_ctb_size - 3)) * (loop_filter_strd << 3);
             if(ps_sao_ctxt->i4_ctb_x > 0)
-                loop_filter_bit_pos -= (is_yuv444 ? 1 : 2);
+                loop_filter_bit_pos -= 2;
 
             pu1_no_loop_filter_flag = ps_sao_ctxt->pu1_pic_no_loop_filter_flag +
                             (loop_filter_bit_pos >> 3);
@@ -3040,34 +3463,34 @@ void ihevcd_sao_shift_ctb(sao_ctxt_t *ps_sao_ctxt)
                     {
                         if(CTZ(u4_no_loop_filter_flag))
                         {
-                            pu1_src_tmp_chroma += MIN(((WORD32)CTZ(u4_no_loop_filter_flag) << log2_min_cu), tmp_wd) * (chroma_pixel_strd / h_samp_factor);
-                            pu1_src_backup_chroma += MIN(((WORD32)CTZ(u4_no_loop_filter_flag) << log2_min_cu), tmp_wd) * (chroma_pixel_strd / h_samp_factor);
+                            pu1_src_tmp_chroma += MIN(((WORD32)CTZ(u4_no_loop_filter_flag) << log2_min_cu), tmp_wd);
+                            pu1_src_backup_chroma += MIN(((WORD32)CTZ(u4_no_loop_filter_flag) << log2_min_cu), tmp_wd);
                             tmp_wd -= (WORD32)(CTZ(u4_no_loop_filter_flag) << log2_min_cu);
                             u4_no_loop_filter_flag  >>= (CTZ(u4_no_loop_filter_flag));
                         }
                         else
                         {
-                            for(row = 0; row < min_cu / v_samp_factor; row++)
+                            for(row = 0; row < min_cu / 2; row++)
                             {
-                                for(col = 0; col < MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd) * (chroma_pixel_strd / h_samp_factor); col++)
+                                for(col = 0; col < MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd); col++)
                                 {
-                                    pu1_src_tmp_chroma[row * chroma_strd + col] = pu1_src_backup_chroma[row * backup_strd * (chroma_pixel_strd / h_samp_factor) + col];
+                                    pu1_src_tmp_chroma[row * src_strd + col] = pu1_src_backup_chroma[row * backup_strd + col];
                                 }
                             }
 
-                            pu1_src_tmp_chroma += MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd) * (chroma_pixel_strd / h_samp_factor);
-                            pu1_src_backup_chroma += MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd) * (chroma_pixel_strd / h_samp_factor);
+                            pu1_src_tmp_chroma += MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd);
+                            pu1_src_backup_chroma += MIN(((WORD32)CTZ(~u4_no_loop_filter_flag) << log2_min_cu), tmp_wd);
                             tmp_wd -= (WORD32)(CTZ(~u4_no_loop_filter_flag) << log2_min_cu);
                             u4_no_loop_filter_flag  >>= (CTZ(~u4_no_loop_filter_flag));
                         }
                     }
 
-                    pu1_src_tmp_chroma -= sao_blk_wd * (chroma_pixel_strd / h_samp_factor);
-                    pu1_src_backup_chroma -= sao_blk_wd * (chroma_pixel_strd / h_samp_factor);
+                    pu1_src_tmp_chroma -= sao_blk_wd;
+                    pu1_src_backup_chroma -= sao_blk_wd;
                 }
 
-                pu1_src_tmp_chroma += (((src_strd * chroma_pixel_strd) / (h_samp_factor * v_samp_factor)) << log2_min_cu);
-                pu1_src_backup_chroma += (((backup_strd * chroma_pixel_strd) / (h_samp_factor * v_samp_factor)) << log2_min_cu);
+                pu1_src_tmp_chroma += ((src_strd / 2) << log2_min_cu);
+                pu1_src_backup_chroma += ((backup_strd / 2) << log2_min_cu);
             }
         }
     }

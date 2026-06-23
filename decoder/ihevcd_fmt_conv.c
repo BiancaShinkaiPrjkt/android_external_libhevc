@@ -113,6 +113,270 @@
 *
 *******************************************************************************
 */
+void ihevcd_fmt_conv_420sp_to_rgb565(UWORD8 *pu1_y_src,
+                                     UWORD8 *pu1_uv_src,
+                                     UWORD16 *pu2_rgb_dst,
+                                     WORD32 wd,
+                                     WORD32 ht,
+                                     WORD32 src_y_strd,
+                                     WORD32 src_uv_strd,
+                                     WORD32 dst_strd,
+                                     WORD32 is_u_first)
+{
+
+
+    WORD16  i2_r, i2_g, i2_b;
+    UWORD32  u4_r, u4_g, u4_b;
+    WORD16  i2_i, i2_j;
+    UWORD8  *pu1_y_src_nxt;
+    UWORD16 *pu2_rgb_dst_NextRow;
+
+    UWORD8 *pu1_u_src, *pu1_v_src;
+
+    if(is_u_first)
+    {
+        pu1_u_src = (UWORD8 *)pu1_uv_src;
+        pu1_v_src = (UWORD8 *)pu1_uv_src + 1;
+    }
+    else
+    {
+        pu1_u_src = (UWORD8 *)pu1_uv_src + 1;
+        pu1_v_src = (UWORD8 *)pu1_uv_src;
+    }
+
+    pu1_y_src_nxt   = pu1_y_src + src_y_strd;
+    pu2_rgb_dst_NextRow = pu2_rgb_dst + dst_strd;
+
+    for(i2_i = 0; i2_i < (ht >> 1); i2_i++)
+    {
+        for(i2_j = (wd >> 1); i2_j > 0; i2_j--)
+        {
+            i2_b = ((*pu1_u_src - 128) * COEFF4 >> 13);
+            i2_g = ((*pu1_u_src - 128) * COEFF2 + (*pu1_v_src - 128) * COEFF3) >> 13;
+            i2_r = ((*pu1_v_src - 128) * COEFF1) >> 13;
+
+            pu1_u_src += 2;
+            pu1_v_src += 2;
+            /* pixel 0 */
+            /* B */
+            u4_b = CLIP_U8(*pu1_y_src + i2_b);
+            u4_b >>= 3;
+            /* G */
+            u4_g = CLIP_U8(*pu1_y_src + i2_g);
+            u4_g >>= 2;
+            /* R */
+            u4_r = CLIP_U8(*pu1_y_src + i2_r);
+            u4_r >>= 3;
+
+            pu1_y_src++;
+            *pu2_rgb_dst++ = ((u4_r << 11) | (u4_g << 5) | u4_b);
+
+            /* pixel 1 */
+            /* B */
+            u4_b = CLIP_U8(*pu1_y_src + i2_b);
+            u4_b >>= 3;
+            /* G */
+            u4_g = CLIP_U8(*pu1_y_src + i2_g);
+            u4_g >>= 2;
+            /* R */
+            u4_r = CLIP_U8(*pu1_y_src + i2_r);
+            u4_r >>= 3;
+
+            pu1_y_src++;
+            *pu2_rgb_dst++ = ((u4_r << 11) | (u4_g << 5) | u4_b);
+
+            /* pixel 2 */
+            /* B */
+            u4_b = CLIP_U8(*pu1_y_src_nxt + i2_b);
+            u4_b >>= 3;
+            /* G */
+            u4_g = CLIP_U8(*pu1_y_src_nxt + i2_g);
+            u4_g >>= 2;
+            /* R */
+            u4_r = CLIP_U8(*pu1_y_src_nxt + i2_r);
+            u4_r >>= 3;
+
+            pu1_y_src_nxt++;
+            *pu2_rgb_dst_NextRow++ = ((u4_r << 11) | (u4_g << 5) | u4_b);
+
+            /* pixel 3 */
+            /* B */
+            u4_b = CLIP_U8(*pu1_y_src_nxt + i2_b);
+            u4_b >>= 3;
+            /* G */
+            u4_g = CLIP_U8(*pu1_y_src_nxt + i2_g);
+            u4_g >>= 2;
+            /* R */
+            u4_r = CLIP_U8(*pu1_y_src_nxt + i2_r);
+            u4_r >>= 3;
+
+            pu1_y_src_nxt++;
+            *pu2_rgb_dst_NextRow++ = ((u4_r << 11) | (u4_g << 5) | u4_b);
+
+        }
+
+        pu1_u_src = pu1_u_src + src_uv_strd - wd;
+        pu1_v_src = pu1_v_src + src_uv_strd - wd;
+
+        pu1_y_src = pu1_y_src + (src_y_strd << 1) - wd;
+        pu1_y_src_nxt = pu1_y_src_nxt + (src_y_strd << 1) - wd;
+
+        pu2_rgb_dst = pu2_rgb_dst_NextRow - wd + dst_strd;
+        pu2_rgb_dst_NextRow = pu2_rgb_dst_NextRow + (dst_strd << 1) - wd;
+    }
+
+
+}
+
+void ihevcd_fmt_conv_420sp_to_rgba8888(UWORD8 *pu1_y_src,
+                                       UWORD8 *pu1_uv_src,
+                                       UWORD32 *pu4_rgba_dst,
+                                       WORD32 wd,
+                                       WORD32 ht,
+                                       WORD32 src_y_strd,
+                                       WORD32 src_uv_strd,
+                                       WORD32 dst_strd,
+                                       WORD32 is_u_first)
+{
+
+
+    WORD16  i2_r, i2_g, i2_b;
+    UWORD32  u4_r, u4_g, u4_b;
+    WORD16  i2_i, i2_j;
+    UWORD8  *pu1_y_src_nxt;
+    UWORD32 *pu4_rgba_dst_NextRow;
+
+    UWORD8 *pu1_u_src, *pu1_v_src;
+
+    if(is_u_first)
+    {
+        pu1_u_src = (UWORD8 *)pu1_uv_src;
+        pu1_v_src = (UWORD8 *)pu1_uv_src + 1;
+    }
+    else
+    {
+        pu1_u_src = (UWORD8 *)pu1_uv_src + 1;
+        pu1_v_src = (UWORD8 *)pu1_uv_src;
+    }
+
+    pu1_y_src_nxt   = pu1_y_src + src_y_strd;
+    pu4_rgba_dst_NextRow = pu4_rgba_dst + dst_strd;
+
+    for(i2_i = 0; i2_i < (ht >> 1); i2_i++)
+    {
+        for(i2_j = (wd >> 1); i2_j > 0; i2_j--)
+        {
+            i2_b = ((*pu1_u_src - 128) * COEFF4 >> 13);
+            i2_g = ((*pu1_u_src - 128) * COEFF2 + (*pu1_v_src - 128) * COEFF3) >> 13;
+            i2_r = ((*pu1_v_src - 128) * COEFF1) >> 13;
+
+            pu1_u_src += 2;
+            pu1_v_src += 2;
+            /* pixel 0 */
+            /* B */
+            u4_b = CLIP_U8(*pu1_y_src + i2_b);
+            /* G */
+            u4_g = CLIP_U8(*pu1_y_src + i2_g);
+            /* R */
+            u4_r = CLIP_U8(*pu1_y_src + i2_r);
+
+            pu1_y_src++;
+            *pu4_rgba_dst++ = ((u4_r << 16) | (u4_g << 8) | (u4_b << 0));
+
+            /* pixel 1 */
+            /* B */
+            u4_b = CLIP_U8(*pu1_y_src + i2_b);
+            /* G */
+            u4_g = CLIP_U8(*pu1_y_src + i2_g);
+            /* R */
+            u4_r = CLIP_U8(*pu1_y_src + i2_r);
+
+            pu1_y_src++;
+            *pu4_rgba_dst++ = ((u4_r << 16) | (u4_g << 8) | (u4_b << 0));
+
+            /* pixel 2 */
+            /* B */
+            u4_b = CLIP_U8(*pu1_y_src_nxt + i2_b);
+            /* G */
+            u4_g = CLIP_U8(*pu1_y_src_nxt + i2_g);
+            /* R */
+            u4_r = CLIP_U8(*pu1_y_src_nxt + i2_r);
+
+            pu1_y_src_nxt++;
+            *pu4_rgba_dst_NextRow++ = ((u4_r << 16) | (u4_g << 8) | (u4_b << 0));
+
+            /* pixel 3 */
+            /* B */
+            u4_b = CLIP_U8(*pu1_y_src_nxt + i2_b);
+            /* G */
+            u4_g = CLIP_U8(*pu1_y_src_nxt + i2_g);
+            /* R */
+            u4_r = CLIP_U8(*pu1_y_src_nxt + i2_r);
+
+            pu1_y_src_nxt++;
+            *pu4_rgba_dst_NextRow++ = ((u4_r << 16) | (u4_g << 8) | (u4_b << 0));
+
+        }
+
+        pu1_u_src = pu1_u_src + src_uv_strd - wd;
+        pu1_v_src = pu1_v_src + src_uv_strd - wd;
+
+        pu1_y_src = pu1_y_src + (src_y_strd << 1) - wd;
+        pu1_y_src_nxt = pu1_y_src_nxt + (src_y_strd << 1) - wd;
+
+        pu4_rgba_dst = pu4_rgba_dst_NextRow - wd + dst_strd;
+        pu4_rgba_dst_NextRow = pu4_rgba_dst_NextRow + (dst_strd << 1) - wd;
+    }
+
+
+}
+
+/**
+*******************************************************************************
+*
+* @brief Function used from copying a 420SP buffer
+*
+* @par   Description
+* Function used from copying a 420SP buffer
+*
+* @param[in] pu1_y_src
+*   Input Y pointer
+*
+* @param[in] pu1_uv_src
+*   Input UV pointer (UV is interleaved either in UV or VU format)
+*
+* @param[in] pu1_y_dst
+*   Output Y pointer
+*
+* @param[in] pu1_uv_dst
+*   Output UV pointer (UV is interleaved in the same format as that of input)
+*
+* @param[in] wd
+*   Width
+*
+* @param[in] ht
+*   Height
+*
+* @param[in] src_y_strd
+*   Input Y Stride
+*
+* @param[in] src_uv_strd
+*   Input UV stride
+*
+* @param[in] dst_y_strd
+*   Output Y stride
+*
+* @param[in] dst_uv_strd
+*   Output UV stride
+*
+* @returns None
+*
+* @remarks In case there is a need to perform partial frame copy then
+* by passion appropriate source and destination pointers and appropriate
+* values for wd and ht it can be done
+*
+*******************************************************************************
+*/
 
 void ihevcd_fmt_conv_420sp_to_420sp(UWORD8 *pu1_y_src,
                                     UWORD8 *pu1_uv_src,
@@ -268,6 +532,7 @@ void ihevcd_fmt_conv_luma_copy(UWORD8 *pu1_y_src,
 *
 *******************************************************************************
 */
+
 void ihevcd_fmt_conv_400_to_420p(UWORD8 *pu1_y_src,
                                  UWORD8 *pu1_y_dst,
                                  UWORD8 *pu1_u_dst,
@@ -279,12 +544,30 @@ void ihevcd_fmt_conv_400_to_420p(UWORD8 *pu1_y_src,
                                  WORD32 dst_uv_strd)
 {
     ihevcd_fmt_conv_luma_copy(pu1_y_src, pu1_y_dst, wd, ht, src_y_strd, dst_y_strd);
-    for(int i = 0; i < ALIGN2(ht) / 2; i++)
+    for(int i = 0; i < ht / 2; i++)
     {
-        memset(pu1_u_dst, 128, ALIGN2(wd) / 2);
-        memset(pu1_v_dst, 128, ALIGN2(wd) / 2);
+        memset(pu1_u_dst, 128, wd / 2);
+        memset(pu1_v_dst, 128, wd / 2);
         pu1_u_dst += dst_uv_strd;
         pu1_v_dst += dst_uv_strd;
+    }
+    return;
+}
+
+void ihevcd_fmt_conv_400_to_420sp(UWORD8 *pu1_y_src,
+                                  UWORD8 *pu1_y_dst,
+                                  UWORD8 *pu1_uv_dst,
+                                  WORD32 wd,
+                                  WORD32 ht,
+                                  WORD32 src_y_strd,
+                                  WORD32 dst_y_strd,
+                                  WORD32 dst_uv_strd)
+{
+    ihevcd_fmt_conv_luma_copy(pu1_y_src, pu1_y_dst, wd, ht, src_y_strd, dst_y_strd);
+    for(int i = 0; i < ht / 2; i++)
+    {
+        memset(pu1_uv_dst, 128, wd);
+        pu1_uv_dst += dst_uv_strd;
     }
     return;
 }
@@ -517,178 +800,6 @@ void ihevcd_fmt_conv_420sp_to_420p(UWORD8 *pu1_y_src,
     return;
 }
 
-/**
-*******************************************************************************
-*
-* @brief Function to convert a YUV 4:4:4 sp buffer to YUV 4:4:4 planar buffer
-*
-* @par   Description
-* This function handles the format conversion from a 4:4:4 semi planar input buffer
-* to a 4:4:4 planar output buffer.
-*
-* @param[in] pu1_y_src
-*   Input Y pointer
-*
-* @param[in] pu1_uv_src
-*   Input UV pointer (UV is interleaved)
-*
-* @param[in] pu1_y_dst
-*   Output Y pointer
-*
-* @param[in] pu1_u_dst
-*   Output U pointer
-*
-* @param[in] pu1_v_dst
-*   Output V pointer
-*
-* @param[in] wd
-*   Width
-*
-* @param[in] ht
-*   Height
-*
-* @param[in] src_y_strd
-*   Input Y Stride
-*
-* @param[in] src_uv_strd
-*   Input UV stride
-*
-* @param[in] dst_y_strd
-*   Output Y stride
-*
-* @param[in] dst_uv_strd
-*   Output U or V stride
-*
-* @returns none
-*
-* @remarks none
-*
-*******************************************************************************
-*/
-void ihevcd_fmt_conv_444sp_to_444p(UWORD8 *pu1_y_src,
-                                   UWORD8 *pu1_uv_src,
-                                   UWORD8 *pu1_y_dst,
-                                   UWORD8 *pu1_u_dst,
-                                   UWORD8 *pu1_v_dst,
-                                   WORD32 wd,
-                                   WORD32 ht,
-                                   WORD32 src_y_strd,
-                                   WORD32 src_uv_strd,
-                                   WORD32 dst_y_strd,
-                                   WORD32 dst_uv_strd)
-{
-    ihevcd_fmt_conv_luma_copy(pu1_y_src, pu1_y_dst, wd, ht, src_y_strd, dst_y_strd);
-
-    /* de-interleave U and V and copy to destination */
-    UWORD8 *pu1_u_src = (UWORD8*)pu1_uv_src;
-    UWORD8 *pu1_v_src = (UWORD8*)pu1_uv_src + 1;
-
-    for(WORD32 i = 0; i < ht; i++)
-    {
-        for(WORD32 j = 0; j < wd; j++)
-        {
-            pu1_u_dst[j] = pu1_u_src[j * 2];
-            pu1_v_dst[j] = pu1_v_src[j * 2];
-        }
-        pu1_u_dst += dst_uv_strd;
-        pu1_v_dst += dst_uv_strd;
-        pu1_u_src += src_uv_strd;
-        pu1_v_src += src_uv_strd;
-    }
-    return;
-}
-
-void ihevcd_fmt_conv_444sp_to_420p(UWORD8 *pu1_y_src,
-                                   UWORD8 *pu1_uv_src,
-                                   UWORD8 *pu1_y_dst,
-                                   UWORD8 *pu1_u_dst,
-                                   UWORD8 *pu1_v_dst,
-                                   WORD32 wd,
-                                   WORD32 ht,
-                                   WORD32 src_y_strd,
-                                   WORD32 src_uv_strd,
-                                   WORD32 dst_y_strd,
-                                   WORD32 dst_uv_strd)
-{
-    ihevcd_fmt_conv_luma_copy(pu1_y_src, pu1_y_dst, wd, ht, src_y_strd, dst_y_strd);
-
-    for(WORD32 i = 0; i < ht; i += 2)
-    {
-        for(WORD32 j = 0; j < wd; j += 2)
-        {
-            pu1_u_dst[j / 2] = pu1_uv_src[j * 2];
-            pu1_v_dst[j / 2] = pu1_uv_src[j * 2 + 1];
-        }
-        pu1_u_dst += dst_uv_strd;
-        pu1_v_dst += dst_uv_strd;
-        pu1_uv_src += (src_uv_strd * 2);
-    }
-    return;
-}
-
-void ihevcd_fmt_conv_422sp_to_422p(UWORD8 *pu1_y_src,
-                                   UWORD8 *pu1_uv_src,
-                                   UWORD8 *pu1_y_dst,
-                                   UWORD8 *pu1_u_dst,
-                                   UWORD8 *pu1_v_dst,
-                                   WORD32 wd,
-                                   WORD32 ht,
-                                   WORD32 src_y_strd,
-                                   WORD32 src_uv_strd,
-                                   WORD32 dst_y_strd,
-                                   WORD32 dst_uv_strd)
-{
-    UWORD8 *pu1_u_src, *pu1_v_src;
-    WORD32 i, j;
-
-    ihevcd_fmt_conv_luma_copy(pu1_y_src, pu1_y_dst, wd, ht, src_y_strd, dst_y_strd);
-
-    pu1_u_src = (UWORD8 *)pu1_uv_src;
-    pu1_v_src = (UWORD8 *)pu1_uv_src + 1;
-
-    for(i = 0; i < ht; i++)
-    {
-        for(j = 0; j < (wd >> 1); j++)
-        {
-            pu1_u_dst[j] = pu1_u_src[j * 2];
-            pu1_v_dst[j] = pu1_v_src[j * 2];
-        }
-
-        pu1_u_dst += dst_uv_strd;
-        pu1_v_dst += dst_uv_strd;
-        pu1_u_src += src_uv_strd;
-        pu1_v_src += src_uv_strd;
-    }
-    return;
-}
-
-void ihevcd_fmt_conv_422sp_to_420p(UWORD8 *pu1_y_src,
-                                   UWORD8 *pu1_uv_src,
-                                   UWORD8 *pu1_y_dst,
-                                   UWORD8 *pu1_u_dst,
-                                   UWORD8 *pu1_v_dst,
-                                   WORD32 wd,
-                                   WORD32 ht,
-                                   WORD32 src_y_strd,
-                                   WORD32 src_uv_strd,
-                                   WORD32 dst_y_strd,
-                                   WORD32 dst_uv_strd)
-{
-    ihevcd_fmt_conv_luma_copy(pu1_y_src, pu1_y_dst, wd, ht, src_y_strd, dst_y_strd);
-
-    for(WORD32 i = 0; i < ht; i += 2)
-    {
-        for(WORD32 j = 0; j < wd; j += 2)
-        {
-            pu1_u_dst[j / 2] = pu1_uv_src[j * 2];
-            pu1_v_dst[j / 2] = pu1_uv_src[j * 2 + 1];
-        }
-        pu1_u_dst += dst_uv_strd;
-        pu1_v_dst += dst_uv_strd;
-        pu1_uv_src += (src_uv_strd * 2);
-    }
-    return;
-}
 
 
 /**
@@ -732,15 +843,14 @@ IHEVCD_ERROR_T ihevcd_fmt_conv(codec_t *ps_codec,
     UWORD8 *pu1_y_src, *pu1_uv_src;
     UWORD8 *pu1_y_dst_tmp, *pu1_uv_dst_tmp;
     UWORD8 *pu1_u_dst_tmp, *pu1_v_dst_tmp;
+    UWORD16 *pu2_rgb_dst_tmp;
+    UWORD32 *pu4_rgb_dst_tmp;
     WORD32 is_u_first;
     UWORD8 *pu1_luma;
     UWORD8 *pu1_chroma;
     sps_t *ps_sps;
     WORD32 disable_luma_copy;
     WORD32 crop_unit_x, crop_unit_y;
-    WORD32 h_samp_factor, v_samp_factor;
-    WORD32 src_chroma_pixel_strd = 2;
-    WORD32 src_chroma_row_stride;
 
     if(0 == num_rows)
         return ret;
@@ -749,9 +859,6 @@ IHEVCD_ERROR_T ihevcd_fmt_conv(codec_t *ps_codec,
     PROFILE_DISABLE_FMT_CONV();
     ps_sps = ps_proc->ps_sps;
 
-    h_samp_factor = (CHROMA_FMT_IDC_YUV444 == ps_sps->i1_chroma_format_idc) ? 1 : 2;
-    v_samp_factor = (CHROMA_FMT_IDC_YUV420 == ps_sps->i1_chroma_format_idc) ? 2 : 1;
-
     crop_unit_x = 1;
     crop_unit_y = 1;
 
@@ -759,11 +866,6 @@ IHEVCD_ERROR_T ihevcd_fmt_conv(codec_t *ps_codec,
     {
         crop_unit_x = 2;
         crop_unit_y = 2;
-    }
-    else if(CHROMA_FMT_IDC_YUV422 == ps_sps->i1_chroma_format_idc)
-    {
-        crop_unit_x = 2;
-        crop_unit_y = 1;
     }
 
     ps_disp_pic = ps_codec->ps_disp_buf;
@@ -777,11 +879,10 @@ IHEVCD_ERROR_T ihevcd_fmt_conv(codec_t *ps_codec,
     /* Take care of cropping */
     pu1_luma    += ps_codec->i4_strd * ps_sps->i2_pic_crop_top_offset * crop_unit_y + ps_sps->i2_pic_crop_left_offset * crop_unit_x;
 
-    src_chroma_row_stride = (ps_codec->i4_strd * src_chroma_pixel_strd / h_samp_factor);
+    /* Left offset is multiplied by 2 because buffer is UV interleaved */
     if(CHROMA_FMT_IDC_MONOCHROME != ps_sps->i1_chroma_format_idc)
     {
-        pu1_chroma += (ps_sps->i2_pic_crop_top_offset * src_chroma_row_stride)
-                        + ps_sps->i2_pic_crop_left_offset * src_chroma_pixel_strd;
+        pu1_chroma  += ps_codec->i4_strd * ps_sps->i2_pic_crop_top_offset + ps_sps->i2_pic_crop_left_offset * 2;
     }
     is_u_first = (IV_YUV_420SP_UV == ps_codec->e_ref_chroma_fmt) ? 1 : 0;
 
@@ -798,7 +899,7 @@ IHEVCD_ERROR_T ihevcd_fmt_conv(codec_t *ps_codec,
         pu1_y_src   = pu1_luma + cur_row * ps_codec->i4_strd;
         if(CHROMA_FMT_IDC_MONOCHROME != ps_sps->i1_chroma_format_idc)
         {
-            pu1_uv_src = pu1_chroma + ((cur_row / v_samp_factor) * src_chroma_row_stride);
+            pu1_uv_src  = pu1_chroma + (cur_row / 2) * ps_codec->i4_strd;
         }
 
         /* In case of shared mode, with 420P output, get chroma destination */
@@ -819,26 +920,16 @@ IHEVCD_ERROR_T ihevcd_fmt_conv(codec_t *ps_codec,
                 }
             }
         }
+        pu2_rgb_dst_tmp  = (UWORD16 *)pu1_y_dst;
+        pu2_rgb_dst_tmp  += cur_row * ps_codec->i4_disp_strd;
+        pu4_rgb_dst_tmp  = (UWORD32 *)pu1_y_dst;
+        pu4_rgb_dst_tmp  += cur_row * ps_codec->i4_disp_strd;
         pu1_y_dst_tmp  = pu1_y_dst  + cur_row * ps_codec->i4_disp_strd;
-        if(IV_YUV_444P == ps_codec->e_chroma_fmt)
+        if(IV_GRAY != ps_codec->e_chroma_fmt)
         {
-            pu1_u_dst_tmp = pu1_u_dst + cur_row * ps_codec->i4_disp_strd;
-            pu1_v_dst_tmp = pu1_v_dst + cur_row * ps_codec->i4_disp_strd;
-        }
-        else if(IV_YUV_422P == ps_codec->e_chroma_fmt)
-        {
-            pu1_u_dst_tmp = pu1_u_dst + cur_row * ((ps_codec->i4_disp_strd + 1) / 2);
-            pu1_v_dst_tmp = pu1_v_dst + cur_row * ((ps_codec->i4_disp_strd + 1) / 2);
-        }
-        else if(IV_YUV_420P == ps_codec->e_chroma_fmt)
-        {
-            pu1_u_dst_tmp = pu1_u_dst + ((cur_row + 1) / 2) * ((ps_codec->i4_disp_strd + 1) / 2);
-            pu1_v_dst_tmp = pu1_v_dst + ((cur_row + 1) / 2) * ((ps_codec->i4_disp_strd + 1) / 2);
-        }
-        else if(IV_YUV_420SP_UV == ps_codec->e_chroma_fmt
-                        || IV_YUV_420SP_VU == ps_codec->e_chroma_fmt)
-        {
-            pu1_uv_dst_tmp = pu1_u_dst + ((cur_row + 1) / 2) * ALIGN2(ps_codec->i4_disp_strd);
+            pu1_uv_dst_tmp = pu1_u_dst  + (cur_row / 2) * ps_codec->i4_disp_strd;
+            pu1_u_dst_tmp = pu1_u_dst  + (cur_row / 2) * ps_codec->i4_disp_strd / 2;
+            pu1_v_dst_tmp = pu1_v_dst  + (cur_row / 2) * ps_codec->i4_disp_strd / 2;
         }
 
         /* In case of multi threaded implementation, format conversion might be called
@@ -889,6 +980,7 @@ IHEVCD_ERROR_T ihevcd_fmt_conv(codec_t *ps_codec,
             }
         }
 
+
         if((IV_YUV_420SP_UV == ps_codec->e_chroma_fmt) || (IV_YUV_420SP_VU == ps_codec->e_chroma_fmt))
         {
             if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV420)
@@ -908,51 +1000,34 @@ IHEVCD_ERROR_T ihevcd_fmt_conv(codec_t *ps_codec,
                               ps_codec->i4_strd, ps_codec->i4_strd,
                               ps_codec->i4_disp_strd, ps_codec->i4_disp_strd);
             }
+            else if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_MONOCHROME)
+            {
+                ihevcd_fmt_conv_400_to_420sp(pu1_y_src,
+                                             pu1_y_dst_tmp, pu1_uv_dst_tmp,
+                                             ps_codec->i4_disp_wd, num_rows,
+                                             ps_codec->i4_strd,
+                                             ps_codec->i4_disp_strd, ps_codec->i4_disp_strd);
+            }
         }
         else if(IV_GRAY == ps_codec->e_chroma_fmt)
         {
             ihevcd_fmt_conv_luma_copy(pu1_y_src,
-                                       pu1_y_dst_tmp,
-                                       ps_codec->i4_disp_wd, num_rows,
-                                       ps_codec->i4_strd,
-                                       ps_codec->i4_disp_strd);
-        }
-        else if(IV_YUV_444P == ps_codec->e_chroma_fmt)
-        {
-            if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV444)
-            {
-                ps_codec->s_func_selector.ihevcd_fmt_conv_444sp_to_444p_fptr(
-                                pu1_y_src, pu1_uv_src,
-                                pu1_y_dst_tmp, pu1_u_dst_tmp, pu1_v_dst_tmp,
-                                ps_codec->i4_disp_wd, num_rows,
-                                ps_codec->i4_strd, src_chroma_row_stride,
-                                ps_codec->i4_disp_strd, ps_codec->i4_disp_strd);
-            }
-        }
-        else if(IV_YUV_422P == ps_codec->e_chroma_fmt)
-        {
-            if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV422)
-            {
-                ihevcd_fmt_conv_422sp_to_422p(pu1_y_src, pu1_uv_src,
-                                              pu1_y_dst_tmp, pu1_u_dst_tmp, pu1_v_dst_tmp,
-                                              ps_codec->i4_disp_wd, num_rows,
-                                              ps_codec->i4_strd, ps_codec->i4_strd,
-                                              ps_codec->i4_disp_strd,
-                                              ((ps_codec->i4_disp_strd + 1) / 2));
-            }
+                          pu1_y_dst_tmp,
+                          ps_codec->i4_disp_wd,
+                          num_rows,
+                          ps_codec->i4_strd,
+                          ps_codec->i4_disp_strd);
         }
         else if(IV_YUV_420P == ps_codec->e_chroma_fmt)
         {
-            if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_MONOCHROME)
-            {
+            if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_MONOCHROME) {
                 ihevcd_fmt_conv_400_to_420p(pu1_y_src,
                                             pu1_y_dst_tmp, pu1_u_dst_tmp, pu1_v_dst_tmp,
                                             ps_codec->i4_disp_wd, num_rows,
                                             ps_codec->i4_strd,
-                                            ps_codec->i4_disp_strd,
-                                            ((ps_codec->i4_disp_strd + 1) / 2));
+                                            ps_codec->i4_disp_strd, (ps_codec->i4_disp_strd / 2));
             }
-            else if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV420)
+            else
             {
                 ihevcd_fmt_conv_420sp_to_420p_ft *fmt_conv_fptr;
                 if(ps_codec->i4_disp_wd >= MIN_FMT_CONV_SIMD_WIDTH)
@@ -980,32 +1055,64 @@ IHEVCD_ERROR_T ihevcd_fmt_conv(codec_t *ps_codec,
                     disable_luma_copy = 1;
                 }
                 fmt_conv_fptr(pu1_y_src, pu1_uv_src,
-                              pu1_y_dst_tmp, pu1_u_dst_tmp, pu1_v_dst_tmp,
-                              ps_codec->i4_disp_wd, num_rows,
-                              ps_codec->i4_strd, ps_codec->i4_strd,
-                              ps_codec->i4_disp_strd, (ps_codec->i4_disp_strd / 2),
-                              is_u_first,
-                              disable_luma_copy);
-            }
-            else if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV444)
-            {
-                ihevcd_fmt_conv_444sp_to_420p(pu1_y_src, pu1_uv_src,
-                                              pu1_y_dst_tmp, pu1_u_dst_tmp, pu1_v_dst_tmp,
-                                              ps_codec->i4_disp_wd, num_rows,
-                                              ps_codec->i4_strd, src_chroma_row_stride,
-                                              ps_codec->i4_disp_strd,
-                                              ((ps_codec->i4_disp_strd + 1) / 2));
-            }
-            else if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV422)
-            {
-                ihevcd_fmt_conv_422sp_to_420p(pu1_y_src, pu1_uv_src,
-                                              pu1_y_dst_tmp, pu1_u_dst_tmp, pu1_v_dst_tmp,
-                                              ps_codec->i4_disp_wd, num_rows,
-                                              ps_codec->i4_strd, src_chroma_row_stride,
-                                              ps_codec->i4_disp_strd,
-                                              ((ps_codec->i4_disp_strd + 1) / 2));
+                            pu1_y_dst_tmp, pu1_u_dst_tmp, pu1_v_dst_tmp,
+                            ps_codec->i4_disp_wd,
+                            num_rows,
+                            ps_codec->i4_strd,
+                            ps_codec->i4_strd,
+                            ps_codec->i4_disp_strd,
+                            (ps_codec->i4_disp_strd / 2),
+                            is_u_first,
+                            disable_luma_copy);
             }
         }
+        else if(IV_RGB_565 == ps_codec->e_chroma_fmt)
+        {
+            ihevcd_fmt_conv_420sp_to_rgb565_ft *fmt_conv_fptr;
+            if(ps_codec->i4_disp_wd >= MIN_FMT_CONV_SIMD_WIDTH)
+            {
+                fmt_conv_fptr = ps_codec->s_func_selector.ihevcd_fmt_conv_420sp_to_rgb565_fptr;
+            }
+            else
+            {
+                fmt_conv_fptr = ihevcd_fmt_conv_420sp_to_rgb565;
+            }
+
+            fmt_conv_fptr(pu1_y_src, pu1_uv_src,
+                          pu2_rgb_dst_tmp,
+                          ps_codec->i4_disp_wd,
+                          num_rows,
+                          ps_codec->i4_strd,
+                          ps_codec->i4_strd,
+                          ps_codec->i4_disp_strd,
+                          is_u_first);
+        }
+        else if(IV_RGBA_8888 == ps_codec->e_chroma_fmt)
+        {
+            ihevcd_fmt_conv_420sp_to_rgba8888_ft *fmt_conv_fptr;
+            if(ps_codec->i4_disp_wd >= MIN_FMT_CONV_SIMD_WIDTH)
+            {
+                fmt_conv_fptr = ps_codec->s_func_selector.ihevcd_fmt_conv_420sp_to_rgba8888_fptr;
+            }
+            else
+            {
+                fmt_conv_fptr = ihevcd_fmt_conv_420sp_to_rgba8888;
+            }
+
+            ASSERT(is_u_first == 1);
+            fmt_conv_fptr(pu1_y_src,
+                          pu1_uv_src,
+                          pu4_rgb_dst_tmp,
+                          ps_codec->i4_disp_wd,
+                          num_rows,
+                          ps_codec->i4_strd,
+                          ps_codec->i4_strd,
+                          ps_codec->i4_disp_strd,
+                          is_u_first);
+        }
+
+
+
     }
     return (ret);
 }
