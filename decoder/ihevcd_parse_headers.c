@@ -72,14 +72,16 @@
 #include "ihevcd_bitstream.h"
 #include "ihevcd_parse_headers.h"
 #include "ihevcd_ref_list.h"
+#include "ihevcd_utils.h"
 
 #define COPY_DEFAULT_SCALING_LIST(pi2_scaling_mat)                                                                                      \
 {                                                                                                                                       \
-    WORD32 scaling_mat_offset[]={0, 16, 32, 48, 64, 80, 96, 160, 224, 288, 352, 416, 480, 736, 992, 1248, 1504, 1760, 2016, 3040};      \
+    WORD32 scaling_mat_offset[] = {0,   16,  32,  48,   64,   80,   96,   160,  224,  288,  352,  416,                                  \
+                                   480, 736, 992, 1248, 1504, 1760, 2016, 3040, 4064, 5088, 6112, 7136};                                \
                                                                                                                                         \
     /* scaling matrix for 4x4 */                                                                                                        \
     memcpy(pi2_scaling_mat, gi2_flat_scale_mat_32x32, 6*16*sizeof(WORD16));                                                             \
-/* scaling matrix for 8x8 */                                                                                                            \
+    /* scaling matrix for 8x8 */                                                                                                        \
     memcpy(pi2_scaling_mat + scaling_mat_offset[6], gi2_intra_default_scale_mat_8x8, 64*sizeof(WORD16));                                \
     memcpy(pi2_scaling_mat + scaling_mat_offset[7], gi2_intra_default_scale_mat_8x8, 64*sizeof(WORD16));                                \
     memcpy(pi2_scaling_mat + scaling_mat_offset[8], gi2_intra_default_scale_mat_8x8, 64*sizeof(WORD16));                                \
@@ -95,12 +97,17 @@
     memcpy(pi2_scaling_mat + scaling_mat_offset[17], gi2_inter_default_scale_mat_16x16, 256*sizeof(WORD16));                            \
     /* scaling matrix for 32x32 */                                                                                                      \
     memcpy(pi2_scaling_mat + scaling_mat_offset[18], gi2_intra_default_scale_mat_32x32, 1024*sizeof(WORD16));                           \
-    memcpy(pi2_scaling_mat + scaling_mat_offset[19], gi2_inter_default_scale_mat_32x32, 1024*sizeof(WORD16));                           \
+    memcpy(pi2_scaling_mat + scaling_mat_offset[19], gi2_intra_default_scale_mat_32x32, 1024*sizeof(WORD16));                           \
+    memcpy(pi2_scaling_mat + scaling_mat_offset[20], gi2_intra_default_scale_mat_32x32, 1024*sizeof(WORD16));                           \
+    memcpy(pi2_scaling_mat + scaling_mat_offset[21], gi2_inter_default_scale_mat_32x32, 1024*sizeof(WORD16));                           \
+    memcpy(pi2_scaling_mat + scaling_mat_offset[22], gi2_inter_default_scale_mat_32x32, 1024*sizeof(WORD16));                           \
+    memcpy(pi2_scaling_mat + scaling_mat_offset[23], gi2_inter_default_scale_mat_32x32, 1024*sizeof(WORD16));                           \
 }
 
 #define COPY_FLAT_SCALING_LIST(pi2_scaling_mat)                                                                                         \
 {                                                                                                                                       \
-    WORD32 scaling_mat_offset[]={0, 16, 32, 48, 64, 80, 96, 160, 224, 288, 352, 416, 480, 736, 992, 1248, 1504, 1760, 2016, 3040};      \
+    WORD32 scaling_mat_offset[] = {0,   16,  32,  48,   64,   80,   96,   160,  224,  288,  352,  416,                                  \
+                                   480, 736, 992, 1248, 1504, 1760, 2016, 3040, 4064, 5088, 6112, 7136};                                \
                                                                                                                                         \
     /* scaling matrix for 4x4 */                                                                                                        \
     memcpy(pi2_scaling_mat, gi2_flat_scale_mat_32x32, 6*16*sizeof(WORD16));                                                             \
@@ -110,8 +117,10 @@
     memcpy(pi2_scaling_mat + scaling_mat_offset[12], gi2_flat_scale_mat_32x32, 3*256*sizeof(WORD16));                                   \
     memcpy(pi2_scaling_mat + scaling_mat_offset[15], gi2_flat_scale_mat_32x32, 3*256*sizeof(WORD16));                                   \
     /* scaling matrix for 32x32 */                                                                                                      \
-    memcpy(pi2_scaling_mat + scaling_mat_offset[18], gi2_flat_scale_mat_32x32, 1024*sizeof(WORD16));                                    \
-    memcpy(pi2_scaling_mat + scaling_mat_offset[19], gi2_flat_scale_mat_32x32, 1024*sizeof(WORD16));                                    \
+    for (WORD32 i = 0; i < 6; i++)                                                                                                      \
+    {                                                                                                                                   \
+        memcpy(pi2_scaling_mat + scaling_mat_offset[18 + i], gi2_flat_scale_mat_32x32, 1024*sizeof(WORD16));                            \
+    }                                                                                                                                   \
 }
 
 /* Function declarations */
@@ -165,7 +174,7 @@ WORD32 ihevcd_parse_pred_wt_ofst(bitstrm_t *ps_bitstrm,
     }
     ps_wt_ofst->i1_luma_log2_weight_denom = u4_value;
 
-    if(ps_sps->i1_chroma_format_idc != 0)
+    if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
     {
         SEV_PARSE("delta_chroma_log2_weight_denom", value, ps_bitstrm);
         if((value < -7) || (value > 7))
@@ -189,7 +198,7 @@ WORD32 ihevcd_parse_pred_wt_ofst(bitstrm_t *ps_bitstrm,
 
 
 
-    if(ps_sps->i1_chroma_format_idc != 0)
+    if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
     {
         for(i = 0; i < ps_slice_hdr->i1_num_ref_idx_l0_active; i++)
         {
@@ -289,7 +298,7 @@ WORD32 ihevcd_parse_pred_wt_ofst(bitstrm_t *ps_bitstrm,
             ps_wt_ofst->i1_luma_weight_l1_flag[i] = value;
         }
 
-        if(ps_sps->i1_chroma_format_idc != 0)
+        if(ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_MONOCHROME)
         {
             for(i = 0; i < ps_slice_hdr->i1_num_ref_idx_l1_active; i++)
             {
@@ -988,6 +997,22 @@ static WORD32 ihevcd_parse_vui_parameters(bitstrm_t *ps_bitstrm,
     return ret;
 }
 
+static WORD32 ihevcd_get_profile(profile_tier_lvl_t *ps_ptl)
+{
+    WORD32 profile = IHEVC_PROFILE_UNKNOWN;
+
+    if(ps_ptl->i1_profile_idc == 1 || ps_ptl->ai1_profile_compatibility_flag[1] == 1)
+        profile = IHEVC_PROFILE_MAIN;
+    else if(ps_ptl->i1_profile_idc == 3 || ps_ptl->ai1_profile_compatibility_flag[3] == 1)
+        profile = IHEVC_PROFILE_MAIN_STILL;
+#ifdef ENABLE_MAIN_REXT_PROFILE
+    else if(ps_ptl->i1_profile_idc == 4 || ps_ptl->ai1_profile_compatibility_flag[4] == 1)
+        profile = IHEVC_PROFILE_MAIN_REXT;
+#endif
+
+    return profile;
+}
+
 /**
 *******************************************************************************
 *
@@ -1166,7 +1191,7 @@ static IHEVCD_ERROR_T ihevcd_profile_tier_level(bitstrm_t *ps_bitstrm,
 *
 *******************************************************************************
 */
-IHEVCD_ERROR_T  ihevcd_scaling_list_data(codec_t *ps_codec, WORD16 *pi2_scaling_mat)
+IHEVCD_ERROR_T ihevcd_scaling_list_data(codec_t *ps_codec, WORD16 *pi2_scaling_mat, WORD8 chroma_format_idc)
 {
     IHEVCD_ERROR_T ret = (IHEVCD_ERROR_T)IHEVCD_SUCCESS;
     WORD32 size_id;
@@ -1175,15 +1200,16 @@ IHEVCD_ERROR_T  ihevcd_scaling_list_data(codec_t *ps_codec, WORD16 *pi2_scaling_
     UWORD32 u4_value;
     WORD32 next_coef;
     WORD32 coef_num;
-    WORD32 i, j, offset;
+    WORD32 i, j, k, offset;
     bitstrm_t *ps_bitstrm = &ps_codec->s_parse.s_bitstrm;
     WORD16 *pi2_scaling_mat_offset;
-    WORD32 scaling_mat_offset[] = { 0, 16, 32, 48, 64, 80, 96, 160, 224, 288, 352, 416, 480, 736, 992, 1248, 1504, 1760, 2016, 3040 };
+    WORD32 scaling_mat_offset[] = {0,   16,  32,  48,   64,   80,   96,   160,  224,  288,  352,  416,
+                                   480, 736, 992, 1248, 1504, 1760, 2016, 3040, 4064, 5088, 6112, 7136};
     UWORD8 *scan_table;
 
     for(size_id = 0; size_id < 4; size_id++)
     {
-        for(matrix_id = 0; matrix_id < ((size_id == 3) ? 2 : 6); matrix_id++)
+        for(matrix_id = 0; matrix_id < 6; matrix_id += (size_id == 3) ? 3 : 1)
         {
             WORD32 scaling_list_pred_mode_flag;
             WORD32 scaling_list_delta_coef;
@@ -1197,14 +1223,24 @@ IHEVCD_ERROR_T  ihevcd_scaling_list_data(codec_t *ps_codec, WORD16 *pi2_scaling_
                 WORD32 num_elements;
                 UEV_PARSE("scaling_list_pred_matrix_id_delta", u4_value,
                           ps_bitstrm);
-                if(u4_value > matrix_id)
+                if(size_id <= 2)
                 {
-                    return IHEVCD_INVALID_PARAMETER;
+                    if(u4_value > matrix_id)
+                        return IHEVCD_INVALID_PARAMETER;
+                }
+                else
+                {
+                    if(u4_value > matrix_id / 3)
+                        return IHEVCD_INVALID_PARAMETER;
                 }
 
                 num_elements = (1 << (4 + (size_id << 1)));
                 if(0 != u4_value)
-                    memmove(pi2_scaling_mat_offset, pi2_scaling_mat_offset - u4_value * num_elements, num_elements * sizeof(WORD16));
+                {
+                    memmove(pi2_scaling_mat_offset,
+                            pi2_scaling_mat_offset - (u4_value * (size_id == 3 ? 3 : 1)) * num_elements,
+                            num_elements * sizeof(WORD16));
+                }
             }
             else
             {
@@ -1292,6 +1328,40 @@ IHEVCD_ERROR_T  ihevcd_scaling_list_data(codec_t *ps_codec, WORD16 *pi2_scaling_
                     }
                 }
             }
+        }
+    }
+    // derive 32x32 CbCr scaling list from 16x16 CbCr scaling list
+    if(chroma_format_idc == CHROMA_FMT_IDC_YUV444)
+    {
+        WORD32 matrix_ids[] = { 1, 2, 4, 5 };
+        WORD16 *pi2_ref_scaling_mat;
+
+        scan_table = (UWORD8 *)gapv_ihevc_invscan[2];
+        for(i = 0; i < 4; i++)
+        {
+            matrix_id = matrix_ids[i];
+            pi2_ref_scaling_mat = pi2_scaling_mat + scaling_mat_offset[2 * 6 + matrix_id];
+            pi2_scaling_mat_offset = pi2_scaling_mat + scaling_mat_offset[3 * 6 + matrix_id];
+
+            for(j = 0; j < 64; j++)
+            {
+                offset = scan_table[j];
+                offset = (offset >> 3) * 16 * 2 + (offset & 0x7) * 2;
+                // the index 0 value may be overwritten by scaling_list_dc_coef. pick its alternative
+                next_coef = offset == 0 ? pi2_ref_scaling_mat[1] : pi2_ref_scaling_mat[offset];
+
+                offset = scan_table[j];
+                offset = (offset >> 3) * 32 * 4 + (offset & 0x7) * 4;
+
+                for(k = 0; k < 4; k++)
+                {
+                    pi2_scaling_mat_offset[offset + k * 32] = next_coef;
+                    pi2_scaling_mat_offset[offset + 1 + k * 32] = next_coef;
+                    pi2_scaling_mat_offset[offset + 2 + k * 32] = next_coef;
+                    pi2_scaling_mat_offset[offset + 3 + k * 32] = next_coef;
+                }
+            }
+            pi2_scaling_mat_offset[0] = pi2_ref_scaling_mat[0];
         }
     }
 
@@ -1507,15 +1577,41 @@ IHEVCD_ERROR_T ihevcd_parse_sps(codec_t *ps_codec)
         return IHEVCD_INVALID_PARAMETER;
     }
 
+    WORD32 profile = ihevcd_get_profile(&ps_sps->s_ptl.s_ptl_gen);
+    if(profile == IHEVC_PROFILE_UNKNOWN)
+    {
+        return IHEVCD_UNSUPPORTED_TOOL_SET;
+    }
+
     switch(value) {
         case CHROMA_FMT_IDC_MONOCHROME: {
                 if (!(ps_codec->u4_enable_yuv_formats & (1 << CHROMA_FMT_IDC_MONOCHROME))) {
                     ps_codec->s_parse.i4_error_code = IHEVCD_UNSUPPORTED_CHROMA_FMT_IDC;
                     return (IHEVCD_ERROR_T)IHEVCD_UNSUPPORTED_CHROMA_FMT_IDC;
                 }
+                if(profile != IHEVC_PROFILE_MAIN_REXT)
+                    return IHEVCD_INVALID_PARAMETER;
             }
             break;
         case CHROMA_FMT_IDC_YUV420:
+            break;
+        case CHROMA_FMT_IDC_YUV444: {
+                if (!(ps_codec->u4_enable_yuv_formats & (1 << CHROMA_FMT_IDC_YUV444))) {
+                    ps_codec->s_parse.i4_error_code = IHEVCD_UNSUPPORTED_CHROMA_FMT_IDC;
+                    return (IHEVCD_ERROR_T)IHEVCD_UNSUPPORTED_CHROMA_FMT_IDC;
+                }
+                if(profile != IHEVC_PROFILE_MAIN_REXT)
+                    return IHEVCD_INVALID_PARAMETER;
+            }
+            break;
+        case CHROMA_FMT_IDC_YUV422: {
+                if (!(ps_codec->u4_enable_yuv_formats & (1 << CHROMA_FMT_IDC_YUV422))) {
+                    ps_codec->s_parse.i4_error_code = IHEVCD_UNSUPPORTED_CHROMA_FMT_IDC;
+                    return (IHEVCD_ERROR_T)IHEVCD_UNSUPPORTED_CHROMA_FMT_IDC;
+                }
+                if(profile != IHEVC_PROFILE_MAIN_REXT)
+                    return IHEVCD_INVALID_PARAMETER;
+            }
             break;
         default: {
                 ps_codec->s_parse.i4_error_code = IHEVCD_UNSUPPORTED_CHROMA_FMT_IDC;
@@ -1525,7 +1621,17 @@ IHEVCD_ERROR_T ihevcd_parse_sps(codec_t *ps_codec)
     }
     ps_sps->i1_chroma_format_idc = value;
 
-    if(CHROMA_FMT_IDC_YUV444_PLANES == ps_sps->i1_chroma_format_idc)
+#ifdef ENABLE_MAIN_REXT_PROFILE
+    // TODO: re enable simd optimizations once they are updated for 422, 444 internal color formats
+    if(ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV422 ||
+       ps_sps->i1_chroma_format_idc == CHROMA_FMT_IDC_YUV444)
+    {
+        ihevcd_init_function_ptr_generic(&ps_codec->s_func_selector);
+        ihevcd_update_function_ptr(ps_codec);
+    }
+#endif
+
+    if(CHROMA_FMT_IDC_YUV444 == ps_sps->i1_chroma_format_idc)
     {
         BITS_PARSE("separate_colour_plane_flag", value, ps_bitstrm, 1);
         ps_sps->i1_separate_colour_plane_flag = value;
@@ -1760,7 +1866,7 @@ IHEVCD_ERROR_T ihevcd_parse_sps(codec_t *ps_codec)
         ps_sps->i1_sps_scaling_list_data_present_flag = value;
 
         if(ps_sps->i1_sps_scaling_list_data_present_flag)
-            ihevcd_scaling_list_data(ps_codec, ps_sps->pi2_scaling_mat);
+            ihevcd_scaling_list_data(ps_codec, ps_sps->pi2_scaling_mat, ps_sps->i1_chroma_format_idc);
     }
     else
     {
@@ -1872,7 +1978,90 @@ IHEVCD_ERROR_T ihevcd_parse_sps(codec_t *ps_codec)
         }
     }
 
-    BITS_PARSE("sps_extension_flag", value, ps_bitstrm, 1);
+    BITS_PARSE("sps_extension_present_flag", value, ps_bitstrm, 1);
+    ps_sps->i1_sps_extension_present_flag = value;
+
+    if(ps_sps->i1_sps_extension_present_flag)
+    {
+        BITS_PARSE("sps_range_extension_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_sps_range_extension_flag = value;
+
+        BITS_PARSE("sps_multilayer_extension_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_sps_multilayer_extension_flag = value;
+
+        BITS_PARSE("sps_3d_extension_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_sps_3d_extension_flag = value;
+
+        BITS_PARSE("sps_scc_extension_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_sps_scc_extension_flag = value;
+
+        BITS_PARSE("sps_extension_4bits", value, ps_bitstrm, 4);
+        ps_sps->i1_sps_extension_4bits = value;
+    }
+
+#ifdef ENABLE_MAIN_REXT_PROFILE
+    if(ps_sps->i1_sps_range_extension_flag)
+    {
+        /* ITU-T H.265 Section 7.3.2.2.2 Range extension sequence parameter set syntax */
+        BITS_PARSE("transform_skip_rotation_enabled_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_transform_skip_rotation_enabled_flag = value;
+
+        BITS_PARSE("transform_skip_context_enabled_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_transform_skip_context_enabled_flag = value;
+
+        BITS_PARSE("implicit_rdpcm_enabled_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_implicit_rdpcm_enabled_flag = value;
+
+        BITS_PARSE("explicit_rdpcm_enabled_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_explicit_rdpcm_enabled_flag = value;
+
+        BITS_PARSE("extended_precision_processing_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_extended_precision_processing_flag = value;
+
+        BITS_PARSE("intra_smoothing_disabled_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_intra_smoothing_disabled_flag = value;
+
+        BITS_PARSE("high_precision_offsets_enabled_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_use_high_precision_pred_wt = value;
+
+        BITS_PARSE("persistent_rice_adaptation_enabled_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_persistent_rice_adaptation_enabled_flag = value;
+
+        BITS_PARSE("cabac_bypass_alignment_enabled_flag", value, ps_bitstrm, 1);
+        ps_sps->i1_align_cabac_before_bypass = value;
+    }
+    if(profile != IHEVC_PROFILE_MAIN_REXT)
+    {
+        if(ps_sps->i1_transform_skip_rotation_enabled_flag
+                        || ps_sps->i1_transform_skip_context_enabled_flag
+                        || ps_sps->i1_implicit_rdpcm_enabled_flag
+                        || ps_sps->i1_explicit_rdpcm_enabled_flag
+                        || ps_sps->i1_extended_precision_processing_flag
+                        || ps_sps->i1_intra_smoothing_disabled_flag
+                        || ps_sps->i1_persistent_rice_adaptation_enabled_flag
+                        || ps_sps->i1_align_cabac_before_bypass)
+        {
+            return IHEVCD_INVALID_PARAMETER;
+        }
+    }
+    if(ps_sps->i1_extended_precision_processing_flag || ps_sps->i1_align_cabac_before_bypass)
+    {
+        // main-rext 8-bit profiles require these fields to be off
+        return IHEVCD_INVALID_PARAMETER;
+    }
+    if(ps_sps->i1_sps_multilayer_extension_flag || ps_sps->i1_sps_3d_extension_flag
+                    || ps_sps->i1_sps_scc_extension_flag)
+    {
+        return IHEVCD_UNSUPPORTED_TOOL_SET;
+    }
+#else
+    if(ps_sps->i1_sps_range_extension_flag || ps_sps->i1_sps_multilayer_extension_flag
+                    || ps_sps->i1_sps_3d_extension_flag || ps_sps->i1_sps_scc_extension_flag)
+    {
+        // TODO: add support for parsing these syntax elements
+        return IHEVCD_UNSUPPORTED_TOOL_SET;
+    }
+#endif
 
     if((UWORD8 *)ps_bitstrm->pu4_buf > ps_bitstrm->pu1_buf_max)
     {
@@ -1929,6 +2118,23 @@ IHEVCD_ERROR_T ihevcd_parse_sps(codec_t *ps_codec)
         return (IHEVCD_ERROR_T)IVD_STREAM_WIDTH_HEIGHT_NOT_SUPPORTED;
     }
 
+    // limit format conversions
+    if(ps_codec->e_chroma_fmt == IV_YUV_444P
+                    && ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_YUV444)
+    {
+        return (IHEVCD_ERROR_T)IVD_INIT_DEC_COL_FMT_NOT_SUPPORTED;
+    }
+    if(ps_codec->e_chroma_fmt == IV_YUV_422P
+                    && ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_YUV422)
+    {
+        return (IHEVCD_ERROR_T)IVD_INIT_DEC_COL_FMT_NOT_SUPPORTED;
+    }
+    if((ps_codec->e_chroma_fmt == IV_YUV_420SP_UV || ps_codec->e_chroma_fmt == IV_YUV_420SP_VU)
+                    && ps_sps->i1_chroma_format_idc != CHROMA_FMT_IDC_YUV420)
+    {
+        return (IHEVCD_ERROR_T)IVD_INIT_DEC_COL_FMT_NOT_SUPPORTED;
+    }
+
     /* Update display width and display height */
     {
         WORD32 disp_wd, disp_ht;
@@ -1940,6 +2146,11 @@ IHEVCD_ERROR_T ihevcd_parse_sps(codec_t *ps_codec)
         {
             crop_unit_x = 2;
             crop_unit_y = 2;
+        }
+        else if(CHROMA_FMT_IDC_YUV422 == ps_sps->i1_chroma_format_idc)
+        {
+            crop_unit_x = 2;
+            crop_unit_y = 1;
         }
 
         disp_wd = ps_sps->i2_pic_width_in_luma_samples;
@@ -1953,6 +2164,17 @@ IHEVCD_ERROR_T ihevcd_parse_sps(codec_t *ps_codec)
 
         if((0 >= disp_wd) || (0 >= disp_ht))
             return IHEVCD_INVALID_PARAMETER;
+
+        if(CHROMA_FMT_IDC_YUV420 == ps_sps->i1_chroma_format_idc)
+        {
+            if(disp_wd % 2 != 0 || disp_ht % 2 != 0)
+                return IHEVCD_INVALID_PARAMETER;
+        }
+        else if(CHROMA_FMT_IDC_YUV422 == ps_sps->i1_chroma_format_idc)
+        {
+            if(disp_wd % 2 != 0)
+                return IHEVCD_INVALID_PARAMETER;
+        }
 
         if((0 != ps_codec->u4_allocate_dynamic_done) &&
                             ((ps_codec->i4_disp_wd != disp_wd) ||
@@ -2428,7 +2650,7 @@ IHEVCD_ERROR_T ihevcd_parse_pps(codec_t *ps_codec)
     if(ps_pps->i1_pps_scaling_list_data_present_flag)
     {
         COPY_DEFAULT_SCALING_LIST(ps_pps->pi2_scaling_mat);
-        ihevcd_scaling_list_data(ps_codec, ps_pps->pi2_scaling_mat);
+        ihevcd_scaling_list_data(ps_codec, ps_pps->pi2_scaling_mat, ps_sps->i1_chroma_format_idc);
     }
 
     BITS_PARSE("lists_modification_present_flag", value, ps_bitstrm, 1);
@@ -2442,8 +2664,112 @@ IHEVCD_ERROR_T ihevcd_parse_pps(codec_t *ps_codec)
 
     BITS_PARSE("slice_header_extension_present_flag", value, ps_bitstrm, 1);
     ps_pps->i1_slice_header_extension_present_flag = value;
-    /* Not present in HM */
-    BITS_PARSE("pps_extension_flag", value, ps_bitstrm, 1);
+
+    BITS_PARSE("pps_extension_present_flag", value, ps_bitstrm, 1);
+    ps_pps->i1_pps_extension_present_flag = value;
+
+    if(ps_pps->i1_pps_extension_present_flag)
+    {
+        BITS_PARSE("pps_range_extension_flag", value, ps_bitstrm, 1);
+        ps_pps->i1_pps_range_extension_flag = value;
+
+        BITS_PARSE("pps_multilayer_extension_flag", value, ps_bitstrm, 1);
+        ps_pps->i1_pps_multilayer_extension_flag = value;
+
+        BITS_PARSE("pps_3d_extension_flag", value, ps_bitstrm, 1);
+        ps_pps->i1_pps_3d_extension_flag = value;
+
+        BITS_PARSE("pps_scc_extension_flag", value, ps_bitstrm, 1);
+        ps_pps->i1_pps_scc_extension_flag = value;
+
+        BITS_PARSE("pps_extension_4bits", value, ps_bitstrm, 4);
+        ps_pps->i1_pps_extension_4bits = value;
+    }
+
+#ifdef ENABLE_MAIN_REXT_PROFILE
+    if(ps_pps->i1_pps_range_extension_flag)
+    {
+        /* ITU-T H.265 Section 7.3.2.3.2 Range extension PPS syntax */
+        if(ps_pps->i1_transform_skip_enabled_flag)
+        {
+            UEV_PARSE("log2_max_transform_skip_block_size_minus2", value, ps_bitstrm);
+            ps_pps->i1_log2_max_transform_skip_block_size_minus2 = value;
+        }
+
+        BITS_PARSE("cross_component_prediction_enabled_flag", value, ps_bitstrm, 1);
+        ps_pps->i1_cross_component_prediction_enabled_flag = value;
+
+        // Parse other bits to maintain bitstream alignment
+        BITS_PARSE("chroma_qp_offset_list_enabled_flag", value, ps_bitstrm, 1);
+        ps_pps->i1_chroma_qp_offset_list_enabled_flag = value;
+
+        if(ps_pps->i1_chroma_qp_offset_list_enabled_flag)
+        {
+            UEV_PARSE("diff_cu_chroma_qp_offset_depth", value, ps_bitstrm);
+            ps_pps->i4_diff_cu_chroma_qp_offset_depth = value;
+
+            UEV_PARSE("chroma_qp_offset_list_len_minus1", value, ps_bitstrm);
+            ps_pps->i4_chroma_qp_offset_list_len_minus1 = value;
+            if(ps_pps->i4_chroma_qp_offset_list_len_minus1 < 0
+                            || ps_pps->i4_chroma_qp_offset_list_len_minus1 > 5)
+            {
+                return IHEVCD_INVALID_PARAMETER;
+            }
+
+            for(int i = 0; i <= ps_pps->i4_chroma_qp_offset_list_len_minus1; i++)
+            {
+                // cb_qp_offset_list[i] (se-v)
+                SEV_PARSE("cb_qp_offset_list", value, ps_bitstrm);
+                ps_pps->i4_cb_qp_offset_list[i] = value;
+
+                // cr_qp_offset_list[i] (se-v)
+                SEV_PARSE("cr_qp_offset_list", value, ps_bitstrm);
+                ps_pps->i4_cr_qp_offset_list[i] = value;
+            }
+        }
+
+        // log2_sao_offset_scale_luma (ue-v)
+        UEV_PARSE("log2_sao_ofst_scale_luma", value, ps_bitstrm);
+        ps_pps->i1_log2_sao_ofst_scale_luma = value;
+
+        // log2_sao_offset_scale_chroma (ue-v)
+        UEV_PARSE("log2_sao_ofst_scale_chroma", value, ps_bitstrm);
+        ps_pps->i1_log2_sao_ofst_scale_chroma = value;
+    }
+
+    WORD32 profile = ihevcd_get_profile(&ps_sps->s_ptl.s_ptl_gen);
+    if(profile != IHEVC_PROFILE_MAIN_REXT)
+    {
+        if(ps_pps->i1_log2_max_transform_skip_block_size_minus2
+                        || ps_pps->i1_cross_component_prediction_enabled_flag
+                        || ps_pps->i1_chroma_qp_offset_list_enabled_flag
+                        || ps_pps->i1_log2_sao_ofst_scale_luma
+                        || ps_pps->i1_log2_sao_ofst_scale_chroma)
+        {
+            return IHEVCD_INVALID_PARAMETER;
+        }
+    }
+    if(ps_pps->i1_log2_sao_ofst_scale_luma
+                   || ps_pps->i1_log2_sao_ofst_scale_chroma)
+    {
+        // main-rext 8-bit profiles require these fields to be off
+        return IHEVCD_INVALID_PARAMETER;
+    }
+
+    if(ps_pps->i1_pps_multilayer_extension_flag || ps_pps->i1_pps_3d_extension_flag
+                    || ps_pps->i1_pps_scc_extension_flag)
+    {
+        // TODO: add support for parsing these syntax elements
+        return IHEVCD_UNSUPPORTED_TOOL_SET;
+    }
+#else
+    if(ps_pps->i1_pps_range_extension_flag || ps_pps->i1_pps_multilayer_extension_flag
+                    || ps_pps->i1_pps_3d_extension_flag || ps_pps->i1_pps_scc_extension_flag)
+    {
+        // TODO: add support for parsing these syntax elements
+        return IHEVCD_UNSUPPORTED_TOOL_SET;
+    }
+#endif
 
     if((UWORD8 *)ps_bitstrm->pu4_buf > ps_bitstrm->pu1_buf_max)
         return IHEVCD_INVALID_PARAMETER;

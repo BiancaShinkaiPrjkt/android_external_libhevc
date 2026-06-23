@@ -167,7 +167,3 @@ l1.3540:
     pop_v_regs
     EXIT_FUNC
     ret
-
-
-
-

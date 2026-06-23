@@ -119,6 +119,13 @@ typedef struct cab_ctxt
      */
     UWORD8 au1_ctxt_models_sync[IHEVC_CAB_CTXT_END];
 
+#ifdef ENABLE_MAIN_REXT_PROFILE
+    /** golomb rice adaptation statistics */
+    WORD32 ai4_rice_stat_coeff[4];
+
+    WORD32 ai4_rice_stat_coeff_sync[4];
+#endif
+
 }cab_ctxt_t;
 
 typedef enum
@@ -736,7 +743,7 @@ typedef struct
     /**
      * Chroma pred mode index to be used to compute intra pred mode for chroma
      */
-    WORD32 i4_intra_chroma_pred_mode_idx;
+    WORD32 ai4_intra_chroma_pred_mode_idx[4];
     /**
      * Maximum transform depth
      */
@@ -751,11 +758,17 @@ typedef struct
      * Cb CBF
      */
     UWORD8 ai1_cbf_cb[MAX_TRAFO_DEPTH];
+#ifdef ENABLE_MAIN_REXT_PROFILE
+    UWORD8 ai1_cbf_cb_subtu[MAX_TRAFO_DEPTH];
+#endif
 
     /**
      * Cr CBF
      */
     UWORD8 ai1_cbf_cr[MAX_TRAFO_DEPTH];
+#ifdef ENABLE_MAIN_REXT_PROFILE
+    UWORD8 ai1_cbf_cr_subtu[MAX_TRAFO_DEPTH];
+#endif
 
     /**
      * Intra split flag
@@ -1167,6 +1180,23 @@ typedef struct
      */
     sei_params_t s_sei_params;
 #endif
+
+#ifdef ENABLE_MAIN_REXT_PROFILE
+    /**
+     * Flag to indicate if chroma QP offset has been parsed for the current CU
+     */
+    WORD32 i4_is_cu_chroma_qp_offset_coded;
+
+    /**
+     * Parsed chroma QP offset flag for the current CU
+     */
+    WORD32 i4_cu_chroma_qp_offset_flag;
+
+    /**
+     * Parsed chroma QP offset index for the current CU
+     */
+    WORD32 i4_cu_chroma_qp_offset_idx;
+#endif
 }parse_ctxt_t;
 
 /**
@@ -1465,8 +1495,20 @@ typedef struct
     /** Intermediate buffer to be used during inverse transform */
     WORD16 *pi2_itrans_intrmd_buf;
 
+#ifdef ENABLE_MAIN_REXT_PROFILE
+    /**
+     * residue buffer to be store output of inverse transform.
+     * Only used for frext tool sets
+     */
+    WORD16 *pi2_res_luma_buf;
+    WORD16 *pi2_res_chroma_buf;
+#endif
+
     /** Buffer to hold output of inverse scan */
     WORD16 *pi2_invscan_out;
+#ifdef ENABLE_MAIN_REXT_PROFILE
+    WORD16 *pi2_invscan_out_subtu;
+#endif
 
     /**
      *  Top availability for current CTB level
@@ -1590,6 +1632,14 @@ typedef void (*pf_intra_pred)(UWORD8 *pu1_ref,
                               WORD32 nt,
                               WORD32 mode);
 
+typedef void (*pf_itrans_res)(WORD16 *pi2_src,
+                              WORD16 *pi2_tmp,
+                              WORD16 *pi2_dst,
+                              WORD32 i4_src_strd,
+                              WORD32 i4_dst_strd,
+                              WORD32 zero_cols,
+                              WORD32 zero_rows);
+
 typedef void (*pf_itrans_recon)(WORD16 *pi2_src,
                                 WORD16 *pi2_tmp,
                                 UWORD8 *pu1_pred,
@@ -1614,6 +1664,11 @@ typedef void (*pf_itrans_recon_dc)(UWORD8 *pu1_pred,
                                    WORD32 dst_strd,
                                    WORD32 log2_trans_size,
                                    WORD16 i2_coeff_value);
+
+typedef void (*pf_itrans_res_dc)(WORD16 *pi2_dst,
+                                 WORD32 dst_strd,
+                                 WORD32 log2_trans_size,
+                                 WORD16 i2_coeff_value);
 
 
 typedef void (*pf_sao_luma)(UWORD8 *,
@@ -2217,14 +2272,20 @@ struct _codec_t
     /**  Funtion pointers for inter_pred_chroma leaf level functions */
     pf_intra_pred apf_intra_pred_chroma[11];
 
+    /** Funtion pointers for itrans leaf level functions */
+    pf_itrans_res apf_itrans_res[5];
+
     /**  Funtion pointers for itrans_recon leaf level functions */
-    pf_itrans_recon apf_itrans_recon[8];
+    pf_itrans_recon apf_itrans_recon[9];
 
     /**  Funtion pointers for recon leaf level functions */
-    pf_recon apf_recon[8];
+    pf_recon apf_recon[9];
 
     /**  Funtion pointers for itrans_recon_dc leaf level functions */
     pf_itrans_recon_dc apf_itrans_recon_dc[2];
+
+    /**  Funtion pointers for itrans dc leaf level functions */
+    pf_itrans_res_dc apf_itrans_res_dc;
 
     /**  Funtion pointers for sao_luma leaf level functions */
     pf_sao_luma apf_sao_luma[4];

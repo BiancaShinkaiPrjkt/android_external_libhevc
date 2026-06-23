@@ -40,6 +40,7 @@
 
 #include "ihevc_deblk.h"
 #include "ihevc_itrans.h"
+#include "ihevc_itrans_res.h"
 #include "ihevc_itrans_recon.h"
 #include "ihevc_chroma_itrans_recon.h"
 #include "ihevc_chroma_intra_pred.h"
@@ -71,24 +72,14 @@
 #define D_ARCH_MIPS_GENERIC         15
 #define D_ARCH_MIPS_32              16
 
-void ihevcd_init_arch(void *pv_codec);
-
-void ihevcd_init_function_ptr(void *pv_codec);
-
-void ihevcd_init_function_ptr_generic(void *pv_codec);
-void ihevcd_init_function_ptr_ssse3(void *pv_codec);
-void ihevcd_init_function_ptr_sse42(void *pv_codec);
-
-#ifndef DISABLE_AVX2
-void ihevcd_init_function_ptr_avx2(void *pv_codec);
-#endif
-
 typedef struct
 {
     ihevc_deblk_chroma_horz_ft *ihevc_deblk_chroma_horz_fptr;
     ihevc_deblk_chroma_vert_ft *ihevc_deblk_chroma_vert_fptr;
     ihevc_deblk_luma_vert_ft *ihevc_deblk_luma_vert_fptr;
     ihevc_deblk_luma_horz_ft *ihevc_deblk_luma_horz_fptr;
+    ihevc_deblk_chroma_horz_ft *ihevc_deblk_422chroma_horz_fptr;
+    ihevc_deblk_chroma_vert_ft *ihevc_deblk_422chroma_vert_fptr;
 
     ihevc_inter_pred_ft *ihevc_inter_pred_chroma_copy_fptr;
     ihevc_inter_pred_w16out_ft *ihevc_inter_pred_chroma_copy_w16out_fptr;
@@ -111,6 +102,7 @@ typedef struct
     ihevc_intra_pred_luma_ref_substitution_ft *ihevc_intra_pred_luma_ref_substitution_fptr;
     ihevc_intra_pred_luma_ref_subst_all_avlble_ft *ihevc_intra_pred_luma_ref_subst_all_avlble_fptr;
     ihevc_intra_pred_ref_filtering_ft *ihevc_intra_pred_ref_filtering_fptr;
+    ihevc_intra_pred_chroma_ref_filtering_ft *ihevc_intra_pred_chroma_ref_filtering_fptr;
     ihevc_intra_pred_chroma_dc_ft *ihevc_intra_pred_chroma_dc_fptr;
     ihevc_intra_pred_chroma_horz_ft *ihevc_intra_pred_chroma_horz_fptr;
     ihevc_intra_pred_chroma_mode2_ft *ihevc_intra_pred_chroma_mode2_fptr;
@@ -136,6 +128,11 @@ typedef struct
     ihevc_itrans_8x8_ft *ihevc_itrans_8x8_fptr;
     ihevc_itrans_16x16_ft *ihevc_itrans_16x16_fptr;
     ihevc_itrans_32x32_ft *ihevc_itrans_32x32_fptr;
+    ihevc_itrans_res_4x4_ttype1_ft *ihevc_itrans_res_4x4_ttype1_fptr;
+    ihevc_itrans_res_4x4_ft *ihevc_itrans_res_4x4_fptr;
+    ihevc_itrans_res_8x8_ft *ihevc_itrans_res_8x8_fptr;
+    ihevc_itrans_res_16x16_ft *ihevc_itrans_res_16x16_fptr;
+    ihevc_itrans_res_32x32_ft *ihevc_itrans_res_32x32_fptr;
     ihevc_itrans_recon_4x4_ttype1_ft *ihevc_itrans_recon_4x4_ttype1_fptr;
     ihevc_itrans_recon_4x4_ft *ihevc_itrans_recon_4x4_fptr;
     ihevc_itrans_recon_8x8_ft *ihevc_itrans_recon_8x8_fptr;
@@ -144,6 +141,7 @@ typedef struct
     ihevc_chroma_itrans_recon_4x4_ft *ihevc_chroma_itrans_recon_4x4_fptr;
     ihevc_chroma_itrans_recon_8x8_ft *ihevc_chroma_itrans_recon_8x8_fptr;
     ihevc_chroma_itrans_recon_16x16_ft *ihevc_chroma_itrans_recon_16x16_fptr;
+    ihevc_chroma_itrans_recon_32x32_ft *ihevc_chroma_itrans_recon_32x32_fptr;
     ihevc_recon_4x4_ttype1_ft *ihevc_recon_4x4_ttype1_fptr;
     ihevc_recon_4x4_ft *ihevc_recon_4x4_fptr;
     ihevc_recon_8x8_ft *ihevc_recon_8x8_fptr;
@@ -152,10 +150,7 @@ typedef struct
     ihevc_chroma_recon_4x4_ft *ihevc_chroma_recon_4x4_fptr;
     ihevc_chroma_recon_8x8_ft *ihevc_chroma_recon_8x8_fptr;
     ihevc_chroma_recon_16x16_ft *ihevc_chroma_recon_16x16_fptr;
-    ihevc_memcpy_mul_8_ft *ihevc_memcpy_mul_8_fptr;
-    ihevc_memcpy_ft *ihevc_memcpy_fptr;
-    ihevc_memset_mul_8_ft *ihevc_memset_mul_8_fptr;
-    ihevc_memset_ft *ihevc_memset_fptr;
+    ihevc_chroma_recon_32x32_ft *ihevc_chroma_recon_32x32_fptr;
     ihevc_memset_16bit_mul_8_ft *ihevc_memset_16bit_mul_8_fptr;
     ihevc_memset_16bit_ft *ihevc_memset_16bit_fptr;
     ihevc_pad_left_luma_ft *ihevc_pad_left_luma_fptr;
@@ -178,12 +173,35 @@ typedef struct
     ihevc_sao_edge_offset_class2_chroma_ft *ihevc_sao_edge_offset_class2_chroma_fptr;
     ihevc_sao_edge_offset_class3_ft *ihevc_sao_edge_offset_class3_fptr;
     ihevc_sao_edge_offset_class3_chroma_ft *ihevc_sao_edge_offset_class3_chroma_fptr;
-    ihevcd_fmt_conv_420sp_to_rgba8888_ft *ihevcd_fmt_conv_420sp_to_rgba8888_fptr;
-    ihevcd_fmt_conv_420sp_to_rgb565_ft *ihevcd_fmt_conv_420sp_to_rgb565_fptr;
     ihevcd_fmt_conv_420sp_to_420sp_ft *ihevcd_fmt_conv_420sp_to_420sp_fptr;
     ihevcd_fmt_conv_420sp_to_420p_ft *ihevcd_fmt_conv_420sp_to_420p_fptr;
+    ihevcd_fmt_conv_444sp_to_444p_ft *ihevcd_fmt_conv_444sp_to_444p_fptr;
     ihevcd_itrans_recon_dc_luma_ft *ihevcd_itrans_recon_dc_luma_fptr;
     ihevcd_itrans_recon_dc_chroma_ft *ihevcd_itrans_recon_dc_chroma_fptr;
+    ihevcd_itrans_res_dc_ft *ihevcd_itrans_res_dc_fptr;
 }func_selector_t;
+
+void ihevcd_init_arch(void *pv_codec);
+
+void ihevcd_init_function_ptr(void *pv_codec);
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+void ihevcd_init_function_ptr_generic(func_selector_t *ps_func_selector);
+void ihevcd_init_function_ptr_ssse3(func_selector_t *ps_func_selector);
+void ihevcd_init_function_ptr_sse42(func_selector_t *ps_func_selector);
+
+#ifndef DISABLE_AVX2
+void ihevcd_init_function_ptr_avx2(func_selector_t *ps_func_selector);
+#endif
+
+void ihevcd_init_function_ptr_neonintr(func_selector_t *ps_func_selector);
+void ihevcd_init_function_ptr_a9q(func_selector_t *ps_func_selector);
+void ihevcd_init_function_ptr_av8(func_selector_t *ps_func_selector);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* _IHEVCD_FUNCTION_SELECTOR_H_ */
