@@ -9,12 +9,12 @@ third_party {
   last_upgrade_date {
     year: 2026
     month: 6
-    day: 20
+    day: 23
   }
   identifier {
     type: "Git"
     value: "https://github.com/ittiam-systems/libhevc.git"
-    version: "281bad69ded060dee9ad29ae736a16e6fa644242"
-    closest_version: "v1.8.2"
+    version: "8260aefeb92c36d3b5b6d36019269992ecc003d5"
+    closest_version: "v1.8.4"
   }
 }

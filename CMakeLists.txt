@@ -1,5 +1,9 @@
-cmake_minimum_required(VERSION 3.9.1)
+cmake_minimum_required(VERSION 3.10)
 project(libhevc C CXX)
+
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
 
 if(NOT DEFINED SYSTEM_NAME)
   set(SYSTEM_NAME ${CMAKE_HOST_SYSTEM_NAME})
@@ -28,6 +32,9 @@ if("${HEVC_ROOT}" STREQUAL "${HEVC_CONFIG_DIR}")
 endif()
 
 set(THREADS_PREFER_PTHREAD_FLAG TRUE)
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
 find_package(Threads REQUIRED)
 
 set(CMAKE_STATIC_LIBRARY_PREFIX "")
