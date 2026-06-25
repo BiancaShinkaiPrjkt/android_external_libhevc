@@ -8,13 +8,13 @@ third_party {
   license_type: NOTICE
   last_upgrade_date {
     year: 2026
-    month: 1
-    day: 28
+    month: 6
+    day: 23
   }
   identifier {
     type: "Git"
     value: "https://github.com/ittiam-systems/libhevc.git"
-    version: "25a7fafb00c7236c4ff2d6a1c2da8cc1e1af6688"
-    closest_version: "v1.7.0"
+    version: "8260aefeb92c36d3b5b6d36019269992ecc003d5"
+    closest_version: "v1.8.4"
   }
 }

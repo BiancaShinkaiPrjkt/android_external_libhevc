@@ -162,10 +162,6 @@
 /** Max QP delta context increment that can be used for CABAC context */
 #define CTXT_MAX_QP_DELTA_ABS   1
 
-/*
- * Flag whether to perform ilf at frame level or CTB level
- */
-#define FRAME_ILF_PAD 0
 
 #define MAX_NUM_CTBS_IN_FRAME (MAX_WD * MAX_HT / MIN_CTB_SIZE / MIN_CTB_SIZE)
 
@@ -177,10 +173,6 @@
  * Set this to MAX_NUM_CTBS_IN_FRAME to disabke reuse
  */
 #define RESET_TU_BUF_NCTB MAX_NUM_CTBS_IN_FRAME
-/**
- * Flag whether to shift the CTB for SAO
- */
-#define SAO_PROCESS_SHIFT_CTB 1
 
 /**
  * Minimum bistream buffer size
@@ -196,7 +188,7 @@
     m_scaling_mat_size = 6 * TRANS_SIZE_4 * TRANS_SIZE_4;                    \
     m_scaling_mat_size += 6 * TRANS_SIZE_8 * TRANS_SIZE_8;                   \
     m_scaling_mat_size += 6 * TRANS_SIZE_16 * TRANS_SIZE_16;                 \
-    m_scaling_mat_size += 2 * TRANS_SIZE_32 * TRANS_SIZE_32;                 \
+    m_scaling_mat_size += 6 * TRANS_SIZE_32 * TRANS_SIZE_32;                 \
 }
 
 /**
@@ -450,9 +442,8 @@ enum
  */
 #define MIN_IN_BUFS             1
 #define MIN_OUT_BUFS_420        3
-#define MIN_OUT_BUFS_422ILE     1
-#define MIN_OUT_BUFS_RGB565     1
-#define MIN_OUT_BUFS_RGBA8888   1
+#define MIN_OUT_BUFS_422        3
+#define MIN_OUT_BUFS_444        3
 #define MIN_OUT_BUFS_420SP      2
 #define MIN_OUT_BUFS_GRAY       1
 
